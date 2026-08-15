@@ -302,6 +302,10 @@ export class PlayerController {
     return this.entity.transform.position;
   }
 
+  get verticalVelocity(): number {
+    return this.entity.get<RigidBodyComponent>("rigidBody")?.body?.linvel().y ?? 0;
+  }
+
   dispose(): void {
     this.disposed = true;
     this.disposeInput?.();

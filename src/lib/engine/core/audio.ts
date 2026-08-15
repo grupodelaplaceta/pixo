@@ -47,6 +47,16 @@ export class SoundFX {
     this.beep(110, 0.06, "square", 0.018, 90);
   }
 
+  /** Enemy stomped. */
+  kill(): void {
+    this.beep(220, 0.16, "square", 0.05, 70);
+  }
+
+  /** Player hit. */
+  hit(): void {
+    this.beep(150, 0.28, "sawtooth", 0.06, 55);
+  }
+
   /** Continuous engine hum while driving. */
   engine(on: boolean): void {
     const ctx = this.ensure();

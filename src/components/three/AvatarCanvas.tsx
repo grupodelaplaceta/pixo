@@ -13,6 +13,8 @@ export function AvatarCanvas({
   revision = 0,
   framing = "full",
   interactive = true,
+  shirtTexture,
+  pantsTexture,
 }: {
   config: AvatarConfig;
   styleResolver?: StyleResolver;
@@ -22,16 +24,22 @@ export function AvatarCanvas({
   revision?: number;
   framing?: "full" | "bust";
   interactive?: boolean;
+  shirtTexture?: THREE.Texture | null;
+  pantsTexture?: THREE.Texture | null;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const configRef = useRef(config);
   const resolverRef = useRef(styleResolver);
   const autoRotateRef = useRef(autoRotate);
   const interactiveRef = useRef(interactive);
+  const shirtTextureRef = useRef(shirtTexture);
+  const pantsTextureRef = useRef(pantsTexture);
   configRef.current = config;
   resolverRef.current = styleResolver;
   autoRotateRef.current = autoRotate;
   interactiveRef.current = interactive;
+  shirtTextureRef.current = shirtTexture;
+  pantsTextureRef.current = pantsTexture;
 
   const sceneRef = useRef<THREE.Scene | null>(null);
   const avatarRef = useRef<THREE.Group | null>(null);
@@ -160,7 +168,10 @@ export function AvatarCanvas({
       scene.remove(old);
       disposeGroup(old);
     }
-    const group = buildAvatarGroup(configRef.current, resolverRef.current);
+    const group = buildAvatarGroup(configRef.current, resolverRef.current, {
+      shirt: shirtTextureRef.current,
+      pants: pantsTextureRef.current,
+    });
     avatarRef.current = group;
     scene.add(group);
   }, [revision]);

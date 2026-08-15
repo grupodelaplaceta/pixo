@@ -8,6 +8,8 @@ import { ObbyWorld } from "@/lib/engine/worlds/ObbyWorld";
 import type { PlayerController } from "@/lib/engine/core/PlayerController";
 import { TouchControls } from "@/components/three/TouchControls";
 import { useAvatar } from "@/lib/store/avatar";
+import { useSession } from "@/lib/store/session";
+import { toast } from "@/lib/store/toast";
 import { api } from "@/lib/db";
 
 type Mode = "walk" | "drive";
@@ -36,6 +38,7 @@ export default function GameViewport({ world }: { world: string }) {
     time: "12:00",
   });
   const [coins, setCoins] = useState({ collected: 0, total: 0 });
+  const awardedRef = useRef<Set<string>>(new Set());
   const [round, setRound] = useState(0);
   const [timer, setTimer] = useState(30);
   const [message, setMessage] = useState<string | null>(null);
@@ -65,10 +68,10 @@ export default function GameViewport({ world }: { world: string }) {
       });
       await engine.init();
 
-      const styleMap = new Map<string, { color: string; accent: string; icon?: string }>();
+      const styleMap = new Map<string, { color: string; accent: string; icon?: string; texture?: string }>();
       try {
         const items = await api.getItems();
-        for (const it of items) styleMap.set(it.id, { color: it.style.color, accent: it.style.accent, icon: it.style.icon });
+        for (const it of items) styleMap.set(it.id, { color: it.style.color, accent: it.style.accent, icon: it.style.icon, texture: it.style.texture });
       } catch {
         /* optional */
       }
@@ -105,6 +108,16 @@ export default function GameViewport({ world }: { world: string }) {
             onMessage: (m) => setMessage(m),
             onGems: (collected, total) => setGems({ collected, total }),
             onScore: (s) => setScore(s),
+            onMilestone: (kind, value) => {
+              const u = useSession.getState().user;
+              if (!u) return;
+              const id = kind === "gem" ? "a_gem" : value >= 10 ? "a_obby10" : value >= 3 ? "a_obby3" : null;
+              if (!id || awardedRef.current.has(id)) return;
+              awardedRef.current.add(id);
+              void api.awardAchievement(u.id, id).then((b) => {
+                if (b) toast.success("Badge unlocked", `${b.icon} ${b.name}`);
+              });
+            },
           },
           resolver,
           avatarConfig ?? undefined,

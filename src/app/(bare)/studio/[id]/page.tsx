@@ -5,7 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { api } from "@/lib/db";
-import type { SceneNode, StudioProject, StudioPrimitive } from "@/types";
+import type { SceneNode, StudioProject, StudioPrimitive, ThumbnailSpec } from "@/types";
 import { toast } from "@/lib/store/toast";
 import { useSession } from "@/lib/store/session";
 import { Button } from "@/components/ui/Button";
@@ -46,6 +46,15 @@ const palette: { kind: StudioPrimitive; icon: string; label: string }[] = [
 
 const bottomTabs = ["Explorer", "Assets", "Terrain", "Systems", "Scripts", "Output"] as const;
 
+const thumbnailPresets: ThumbnailSpec[] = [
+  { from: "#1b1035", to: "#7c5cff", icon: "🎮", flavor: "obby" },
+  { from: "#10243a", to: "#00d4ff", icon: "🌆", flavor: "city" },
+  { from: "#2b0f3a", to: "#ff5ca8", icon: "🏎️", flavor: "racing" },
+  { from: "#0f2f3a", to: "#3ddc84", icon: "🏝️", flavor: "island" },
+  { from: "#1a0f14", to: "#ff5c6c", icon: "🧟", flavor: "zombie" },
+  { from: "#2f1a0f", to: "#ffc857", icon: "🐾", flavor: "pets" },
+];
+
 export default function StudioPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
@@ -61,7 +70,7 @@ export default function StudioPage() {
   const [snap, setSnap] = useState(false);
   const [script, setScript] = useState(DEFAULT_SCRIPT);
   const [aiOpen, setAiOpen] = useState(false);
-  const [aiMode, setAiMode] = useState<"scene" | "script">("scene");
+  const [aiMode, setAiMode] = useState<"scene" | "script" | "game">("scene");
   const [aiPrompt, setAiPrompt] = useState("Create a small house made of a few cubes and a door.");
   const [aiLoading, setAiLoading] = useState(false);
   const keyHandlerRef = useRef<(e: KeyboardEvent) => void>(() => {});
@@ -73,6 +82,10 @@ export default function StudioPage() {
     visibility: "public" as "public" | "private",
     maxPlayers: 20,
   });
+  const [thumbIndex, setThumbIndex] = useState(0);
+  const [devProducts, setDevProducts] = useState<{ id: string; name: string; price: number; description: string }[]>([]);
+  const [devName, setDevName] = useState("");
+  const [devPrice, setDevPrice] = useState(100);
   const loadedRef = useRef(false);
 
   useEffect(() => {
@@ -153,7 +166,12 @@ export default function StudioPage() {
 
   async function publish() {
     if (!project) return;
-    const updated = await api.publishProject(project.id, { ...publishForm, maxPlayers: Number(publishForm.maxPlayers) });
+    const updated = await api.publishProject(project.id, {
+      ...publishForm,
+      maxPlayers: Number(publishForm.maxPlayers),
+      thumbnail: thumbnailPresets[thumbIndex],
+      developerProducts: devProducts.map((p) => ({ ...p, price: Number(p.price) || 0 })),
+    });
     setProject(updated);
     setPublishOpen(false);
     toast.success("Published", `${updated.name} is now ${updated.visibility === "under_review" ? "under review" : "private"}.`);
@@ -191,6 +209,40 @@ export default function StudioPage() {
         setBottomTab("Scripts");
         log("AI generated a script.");
         toast.success("Script generated", "Check the Scripts panel and save.");
+        setAiOpen(false);
+        return;
+      }
+
+      if (aiMode === "game") {
+        const raw = (data.content ?? "").replace(/```(?:json)?/gi, "").trim();
+        const parsed = JSON.parse(raw) as { name?: string; description?: string; scene?: unknown[]; script?: string };
+        if (parsed.name) {
+          setPublishForm((f) => ({ ...f, name: parsed.name!, description: parsed.description ?? f.description }));
+        }
+        if (parsed.script) {
+          setScript(parsed.script.replace(/```(?:js|ts|javascript|typescript)?/gi, "").trim());
+        }
+        if (Array.isArray(parsed.scene)) {
+          const validKinds: StudioPrimitive[] = ["cube", "sphere", "cylinder", "plane", "spawn", "light", "terrain", "model"];
+          const added: SceneNode[] = parsed.scene.map((it) => {
+            const obj = it as Record<string, unknown>;
+            const kind = (validKinds.includes(obj.kind as StudioPrimitive) ? obj.kind : "cube") as StudioPrimitive;
+            return {
+              id: randomId("n"),
+              name: String(obj.name ?? nodeKindLabel(kind)),
+              kind,
+              parentId: null,
+              position: (Array.isArray(obj.position) && obj.position.length === 3 ? (obj.position as number[]).map(Number) : [0, 1, 0]) as [number, number, number],
+              rotation: (Array.isArray(obj.rotation) && obj.rotation.length === 3 ? (obj.rotation as number[]).map(Number) : [0, 0, 0]) as [number, number, number],
+              scale: (Array.isArray(obj.scale) && obj.scale.length === 3 ? (obj.scale as number[]).map(Number) : [1, 1, 1]) as [number, number, number],
+              color: typeof obj.color === "string" && /^#[0-9a-f]{6}$/i.test(obj.color) ? obj.color : "#3a3a52",
+            };
+          });
+          setNodes((ns) => [...ns, ...added]);
+          log(`AI generated a full game: ${added.length} objects + script.`);
+        }
+        setBottomTab("Scripts");
+        toast.success("Game generated", "Scene, name and script are ready — review and publish.");
         setAiOpen(false);
         return;
       }
@@ -277,7 +329,7 @@ export default function StudioPage() {
 
       <div className="flex min-h-0 flex-1">
         {/* Toolbox */}
-        <aside className="flex w-14 shrink-0 flex-col border-r border-pixo-border bg-pixo-bg2">
+        <aside className="flex w-16 shrink-0 flex-col border-r border-pixo-border bg-pixo-bg2">
           <div className="border-b border-pixo-border p-1.5">
             {tools.map((t) => (
               <ToolBtn key={t.id} icon={t.icon} label={t.label} active={tool === t.id} onClick={() => setTool(t.id)} />
@@ -305,7 +357,7 @@ export default function StudioPage() {
             onNodeChange={updateNode}
           />
           <div className="pointer-events-none absolute left-3 top-3 rounded-md bg-black/50 px-2 py-1 text-[11px] text-white/60 backdrop-blur">
-            Drag empty space to orbit · scroll to zoom · {tool} tool active
+            Drag to orbit · right-drag to pan · scroll to zoom · F to focus · {tool} active
           </div>
         </main>
 
@@ -386,6 +438,59 @@ export default function StudioPage() {
             <label className="mb-1 block text-xs font-semibold text-pixo-muted">Description</label>
             <textarea className="input min-h-20 resize-none" value={publishForm.description} onChange={(e) => setPublishForm((f) => ({ ...f, description: e.target.value }))} />
           </div>
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-pixo-muted">Thumbnail</label>
+            <div className="grid grid-cols-6 gap-2">
+              {thumbnailPresets.map((t, i) => (
+                <button
+                  key={i}
+                  type="button"
+                  onClick={() => setThumbIndex(i)}
+                  title={t.flavor ?? "thumbnail"}
+                  className={cn(
+                    "flex aspect-square items-center justify-center rounded-lg border-2 text-xl transition-all",
+                    thumbIndex === i ? "border-pixo-accent ring-2 ring-pixo-accent/40" : "border-pixo-border opacity-70 hover:opacity-100",
+                  )}
+                  style={{ background: `linear-gradient(135deg, ${t.from}, ${t.to})` }}
+                >
+                  {t.icon}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-pixo-muted">Developer products (game passes / consumables)</label>
+            <div className="mb-2 flex gap-2">
+              <input className="input flex-1" placeholder="Product name" value={devName} onChange={(e) => setDevName(e.target.value)} />
+              <input className="input w-24" type="number" min={0} placeholder="Price" value={devPrice} onChange={(e) => setDevPrice(Number(e.target.value) || 0)} />
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => {
+                  if (!devName.trim()) return;
+                  setDevProducts((p) => [...p, { id: randomId("dp"), name: devName.trim(), price: Number(devPrice) || 0, description: "Developer product" }]);
+                  setDevName("");
+                }}
+              >
+                + Add
+              </Button>
+            </div>
+            {devProducts.length === 0 ? (
+              <p className="text-xs text-pixo-dim">No products yet. Add a game pass players can buy with Pixos.</p>
+            ) : (
+              <ul className="space-y-1">
+                {devProducts.map((p) => (
+                  <li key={p.id} className="flex items-center justify-between rounded-lg border border-pixo-border bg-pixo-surface2 px-2 py-1.5 text-xs">
+                    <span className="font-semibold">{p.name}</span>
+                    <span className="flex items-center gap-2 text-pixo-muted">
+                      🪙 {p.price}
+                      <button onClick={() => setDevProducts((list) => list.filter((x) => x.id !== p.id))} className="text-pixo-red hover:text-white">✕</button>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="mb-1 block text-xs font-semibold text-pixo-muted">Category</label>
@@ -423,19 +528,27 @@ export default function StudioPage() {
               onClick={() => { setAiMode("scene"); setAiPrompt("Create a small house made of a few cubes and a door."); }}
               className={cn("flex-1 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors", aiMode === "scene" ? "bg-pixo-accent/25 text-white" : "text-pixo-muted hover:text-white")}
             >
-              🧱 Generate scene
+              🧱 Scene
             </button>
             <button
               onClick={() => { setAiMode("script"); setAiPrompt("Write a script that shows a welcome message when the player joins."); }}
               className={cn("flex-1 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors", aiMode === "script" ? "bg-pixo-accent/25 text-white" : "text-pixo-muted hover:text-white")}
             >
-              💻 Write script
+              💻 Script
+            </button>
+            <button
+              onClick={() => { setAiMode("game"); setAiPrompt("Build a complete obby game with a spawn, platforms, coins and a goal."); }}
+              className={cn("flex-1 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors", aiMode === "game" ? "bg-pixo-accent/25 text-white" : "text-pixo-muted hover:text-white")}
+            >
+              🎮 Full game
             </button>
           </div>
           <p className="text-xs text-pixo-muted">
             {aiMode === "scene"
               ? "Describe a scene and the AI will generate objects into the world. Uses your own key from Settings → AI."
-              : "Describe the behaviour and the AI will write a PIXO script into the Scripts panel."}
+              : aiMode === "script"
+                ? "Describe the behaviour and the AI will write a PIXO script into the Scripts panel."
+                : "Describe the whole game — the AI generates the scene, the name, the description and a working script."}
           </p>
           <textarea
             className="input min-h-24 resize-none"
@@ -444,7 +557,7 @@ export default function StudioPage() {
           />
           <div className="flex gap-2">
             <Button className="flex-1" onClick={generateWithAI} disabled={aiLoading}>
-              {aiLoading ? "Generating…" : aiMode === "scene" ? "✨ Generate scene" : "✨ Generate script"}
+              {aiLoading ? "Generating…" : aiMode === "scene" ? "✨ Generate scene" : aiMode === "script" ? "✨ Generate script" : "🎮 Generate full game"}
             </Button>
             <Button variant="secondary" onClick={() => router.push("/settings")}>API settings</Button>
           </div>

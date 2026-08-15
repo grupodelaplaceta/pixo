@@ -11,6 +11,8 @@ export interface ItemStyle {
   color: string;
   accent: string;
   icon?: string;
+  /** Optional data-URL texture (custom clothing designs). */
+  texture?: string;
 }
 
 const defaults: Record<string, ItemStyle> = {
@@ -42,6 +44,22 @@ function makeMat(color: string, emissive?: string, opts: Partial<THREE.MeshStand
   });
 }
 
+function loadTexture(dataUrl?: string | null): THREE.Texture | null {
+  if (!dataUrl) return null;
+  try {
+    return new THREE.TextureLoader().load(dataUrl);
+  } catch {
+    return null;
+  }
+}
+
+function applyTexture(mat: THREE.MeshStandardMaterial, texture: THREE.Texture | null | undefined): void {
+  if (!texture) return;
+  mat.map = texture;
+  mat.color.set("#ffffff");
+  mat.needsUpdate = true;
+}
+
 function box(w: number, h: number, d: number, color: string, emissive?: string): THREE.Mesh {
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), makeMat(color, emissive));
   mesh.castShadow = true;
@@ -63,7 +81,11 @@ function cylinder(rt: number, rb: number, h: number, color: string, emissive?: s
   return mesh;
 }
 
-export function buildAvatarGroup(config: AvatarConfig, resolve: StyleResolver = fallbackStyle): THREE.Group {
+export function buildAvatarGroup(
+  config: AvatarConfig,
+  resolve: StyleResolver = fallbackStyle,
+  textures?: { shirt?: THREE.Texture | null; pants?: THREE.Texture | null },
+): THREE.Group {
   const group = new THREE.Group();
   group.name = "PIXO-Avatar";
 
@@ -77,6 +99,7 @@ export function buildAvatarGroup(config: AvatarConfig, resolve: StyleResolver = 
   const legGeo = new THREE.BoxGeometry(0.26, 0.7, 0.26);
   legGeo.translate(0, -0.35, 0);
   const legMat = makeMat(pants.color);
+  applyTexture(legMat, textures?.pants ?? loadTexture(pants.texture));
   const legL = new THREE.Mesh(legGeo, legMat);
   legL.position.set(-0.18, 0.73, 0);
   legL.userData.part = "legL";
@@ -95,13 +118,18 @@ export function buildAvatarGroup(config: AvatarConfig, resolve: StyleResolver = 
   legR.add(shoeR);
 
   // --- Torso ---
-  const torso = box(0.78, 0.82, 0.42, shirt.color);
+  const torsoMat = makeMat(shirt.color);
+  const shirtTexture = textures?.shirt ?? loadTexture(shirt.texture);
+  applyTexture(torsoMat, shirtTexture);
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.82, 0.42), torsoMat);
   torso.position.set(0, 1.1, 0);
   torso.userData.part = "torso";
   group.add(torso);
-  const stripe = box(0.79, 0.13, 0.43, shirt.accent);
-  stripe.position.set(0, 1.26, 0);
-  group.add(stripe);
+  if (!shirtTexture) {
+    const stripe = box(0.79, 0.13, 0.43, shirt.accent);
+    stripe.position.set(0, 1.26, 0);
+    group.add(stripe);
+  }
 
   // --- Arms (pivot at shoulder so they can swing) ---
   const armGeo = new THREE.BoxGeometry(0.24, 0.72, 0.26);
@@ -191,27 +219,47 @@ export function buildAvatarGroup(config: AvatarConfig, resolve: StyleResolver = 
 }
 
 function addFace(group: THREE.Group, faceId: string, headShape: string, headY: number, headR: number) {
-  const z = headShape === "blocky" ? 0.31 : headR * 0.82;
-  const eyeY = headY + 0.03;
-  const eye = sphere(0.035, "#141414");
-  const eyeL = eye.clone();
-  eyeL.position.set(-0.13, eyeY, z);
-  const eyeR = eye.clone();
-  eyeR.position.set(0.13, eyeY, z);
-  group.add(eyeL, eyeR);
-  // brows
-  const brow = box(0.09, 0.02, 0.02, "#141414");
-  const browL = brow.clone();
-  browL.position.set(-0.13, eyeY + 0.06, z + 0.02);
-  const browR = brow.clone();
-  browR.position.set(0.13, eyeY + 0.06, z + 0.02);
+  const blocky = headShape === "blocky";
+  // Position features just in front of the head surface so they are visible.
+  const z = blocky ? 0.32 : headR + 0.02;
+  const eyeY = headY + (blocky ? 0.03 : 0.05);
+  const eyeR = 0.055;
+  const white = new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.35 });
+  const dark = new THREE.MeshStandardMaterial({ color: "#1a1a24", roughness: 0.4 });
+  const mkEye = (x: number) => {
+    const g = new THREE.Group();
+    const sclera = new THREE.Mesh(new THREE.SphereGeometry(eyeR, 14, 12), white);
+    const pupil = new THREE.Mesh(new THREE.SphereGeometry(eyeR * 0.5, 10, 8), dark);
+    pupil.position.set(0, 0, eyeR * 0.6);
+    const glint = new THREE.Mesh(new THREE.SphereGeometry(eyeR * 0.22, 8, 6), new THREE.MeshStandardMaterial({ color: "#ffffff", emissive: "#ffffff", emissiveIntensity: 1 }));
+    glint.position.set(eyeR * 0.3, eyeR * 0.35, eyeR * 0.9);
+    g.add(sclera, pupil, glint);
+    g.position.set(x, eyeY, z);
+    g.castShadow = true;
+    return g;
+  };
+  group.add(mkEye(-0.14), mkEye(0.14));
+  if (faceId === "face_wink") {
+    // Squash the left eye into a wink.
+    group.children[group.children.length - 2].scale.y = 0.25;
+  }
+
+  // Brows.
+  const browMat = new THREE.MeshStandardMaterial({ color: "#1a1a24" });
+  const browGeo = new THREE.BoxGeometry(0.14, 0.025, 0.025);
+  const browL = new THREE.Mesh(browGeo, browMat);
+  browL.position.set(-0.14, eyeY + 0.085, z + 0.015);
+  const browR = new THREE.Mesh(browGeo, browMat);
+  browR.position.set(0.14, eyeY + 0.085, z + 0.015);
   group.add(browL, browR);
-  // mouth
-  const mouth = box(0.14, 0.035, 0.02, "#b0574f");
-  mouth.position.set(0, headY - 0.12, z + 0.01);
+
+  // Mouth.
+  const mouth = new THREE.Mesh(
+    new THREE.BoxGeometry(faceId === "face_neutral" ? 0.1 : 0.16, 0.04, 0.02),
+    new THREE.MeshStandardMaterial({ color: "#b0574f", roughness: 0.5 }),
+  );
+  mouth.position.set(0, headY - 0.13, z + 0.01);
   group.add(mouth);
-  if (faceId === "face_wink") eyeL.scale.y = 0.15;
-  if (faceId === "face_neutral") mouth.scale.x = 0.55;
 }
 
 function addHair(group: THREE.Group, hair: ItemStyle, headShape: string, headY: number, headR: number) {

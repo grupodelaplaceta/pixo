@@ -6,6 +6,8 @@
 export class SoundFX {
   private ctx: AudioContext | null = null;
   private engineOsc: OscillatorNode | null = null;
+  private musicTimer: number | null = null;
+  private chordIndex = 0;
 
   ensure(): AudioContext | null {
     if (typeof window === "undefined") return null;
@@ -84,4 +86,45 @@ export class SoundFX {
       this.engineOsc = null;
     }
   }
+
+  /** Looping ambient music pad (synthesized — swap for real tracks later). */
+  music(on: boolean): void {
+    const ctx = this.ensure();
+    if (!ctx) return;
+    if (on && this.musicTimer === null) {
+      const playChord = () => {
+        if (!this.ctx || this.musicTimer === null) return;
+        const chords: number[][] = [
+          [110, 164.81, 220],
+          [98, 146.83, 196],
+          [130.81, 196, 261.63],
+        ];
+        const chord = chords[this.chordIndex % chords.length];
+        this.chordIndex += 1;
+        chord.forEach((f) => {
+          const osc = this.ctx!.createOscillator();
+          osc.type = "sine";
+          osc.frequency.value = f;
+          const g = this.ctx!.createGain();
+          const now = this.ctx!.currentTime;
+          g.gain.setValueAtTime(0, now);
+          g.gain.linearRampToValueAtTime(0.013, now + 1.1);
+          g.gain.linearRampToValueAtTime(0.002, now + 2.9);
+          osc.connect(g);
+          g.connect(this.ctx!.destination);
+          osc.start();
+          osc.stop(now + 3.1);
+        });
+      };
+      playChord();
+      this.musicTimer = window.setInterval(playChord, 3000);
+    } else if (!on && this.musicTimer !== null) {
+      window.clearInterval(this.musicTimer);
+      this.musicTimer = null;
+      this.chordIndex = 0;
+    }
+  }
 }
+
+// Global, shared sound/music instance used by every world.
+export const sfx = new SoundFX();

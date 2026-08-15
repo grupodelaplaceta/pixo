@@ -15,6 +15,7 @@ import { Badge } from "@/components/ui/Badge";
 import { PixosIcon } from "@/components/ui/PixosIcon";
 import { ItemArt } from "@/components/ui/ItemArt";
 import { AvatarCanvas } from "@/components/three/AvatarCanvas";
+import { RevenueSplit } from "@/components/ui/RevenueSplit";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { formatNumber, formatDate } from "@/lib/utils/format";
 
@@ -54,7 +55,7 @@ export default function ItemDetailPage() {
   }, [params.id, user?.id]);
 
   const styleResolver = useMemo(() => {
-    const map = new Map(allItems.map((i) => [i.id, { color: i.style.color, accent: i.style.accent, icon: i.style.icon }]));
+    const map = new Map(allItems.map((i) => [i.id, { color: i.style.color, accent: i.style.accent, icon: i.style.icon, texture: i.style.texture }]));
     return (id: string) => {
       const s = map.get(id);
       if (s) return s;
@@ -124,7 +125,7 @@ export default function ItemDetailPage() {
           <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_35%,rgba(255,255,255,0.1),transparent_60%)]" />
           <ItemArt item={item} className="h-64 w-64 drop-shadow-[0_24px_48px_rgba(0,0,0,0.55)]" />
           <div className="absolute left-4 top-4">
-            <Badge tone="accent" className="uppercase tracking-wide">{item.style.rarity}</Badge>
+            <Badge tone={item.style.rarity === "limited" ? "yellow" : "muted"} className="uppercase tracking-wide">{item.style.rarity}</Badge>
           </div>
         </div>
 
@@ -146,6 +147,8 @@ export default function ItemDetailPage() {
             </span>
             <span className="text-sm text-pixo-muted">Pixos</span>
           </div>
+
+          {item.price > 0 && <RevenueSplit price={item.price} className="mt-4" />}
 
           <div className="mt-4 flex items-center gap-4 text-sm text-pixo-muted">
             <span><span className="text-pixo-pink">♥</span> {formatNumber(item.likes)}</span>

@@ -11,7 +11,7 @@ import { PlayerController } from "../core/PlayerController";
 import { Entity, type RigidBodyComponent, type InteractionComponent } from "../core/Entity";
 import { buildAvatarGroup, type StyleResolver } from "../core/AvatarFactory";
 import { AvatarAnimator } from "../core/AvatarAnimator";
-import { SoundFX } from "../core/audio";
+import { sfx } from "../core/audio";
 import type { AvatarConfig } from "@/types";
 
 export interface UrbaniaHooks {
@@ -47,7 +47,7 @@ export class UrbaniaWorld {
   private npcs: { group: THREE.Group; dir: number; baseX: number; baseZ: number }[] = [];
   private coinCollected = 0;
   private totalCoins = 0;
-  private sfx = new SoundFX();
+  private sfx = sfx;
   private emoteUntil = 0;
   private emoteId = "i_wave_emote";
 
@@ -84,6 +84,7 @@ export class UrbaniaWorld {
   }
 
   build(): UrbaniaWorld {
+    sfx.music(true);
     this.buildCity();
     this.buildLighting();
     this.spawnCoins();
@@ -605,5 +606,6 @@ export class UrbaniaWorld {
 
   dispose() {
     this.player?.dispose();
+    sfx.music(false);
   }
 }

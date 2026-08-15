@@ -27,6 +27,8 @@ export default function GameDetailPage() {
   const [tab, setTab] = useState<Tab>("About");
   const [favorite, setFavorite] = useState(false);
   const [joining, setJoining] = useState<string | null>(null);
+  const [ownedPasses, setOwnedPasses] = useState<string[]>([]);
+  const [buyingPass, setBuyingPass] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -40,6 +42,8 @@ export default function GameDetailPage() {
         if (user) {
           const fav = await api.isFavorite(user.id, exp.id);
           if (!cancelled) setFavorite(fav);
+          const owned = await api.getOwnedPasses(user.id);
+          if (!cancelled) setOwnedPasses(owned);
         }
       }
     })();
@@ -110,6 +114,23 @@ export default function GameDetailPage() {
       setJoining(null);
       toast.success("Connected", `You joined ${name}.`);
     }, 1600);
+  }
+
+  async function buyPass(passId: string) {
+    if (!user) {
+      router.push("/login");
+      return;
+    }
+    setBuyingPass(passId);
+    try {
+      await api.buyGamePass(user.id, experience!.id, passId);
+      setOwnedPasses((p) => [...p, passId]);
+      toast.success("Game pass unlocked", "It is now active on your account.");
+    } catch (err) {
+      toast.error("Purchase failed", err instanceof Error ? err.message : "Unknown error");
+    } finally {
+      setBuyingPass(null);
+    }
   }
 
   return (
@@ -225,8 +246,33 @@ export default function GameDetailPage() {
 
             {tab === "Store" && (
               <div className="space-y-2">
+                {experience.passes.length > 0 && (
+                  <div className="space-y-2">
+                    <p className="text-xs font-bold uppercase tracking-wider text-pixo-dim">Game passes</p>
+                    {experience.passes.map((p) => {
+                      const owned = ownedPasses.includes(p.id);
+                      return (
+                        <div key={p.id} className="flex items-center justify-between rounded-xl border border-pixo-border bg-pixo-surface px-4 py-3">
+                          <div className="flex items-center gap-3">
+                            <span className="grid h-10 w-10 place-items-center rounded-lg bg-pixo-surface2 text-xl">{p.icon}</span>
+                            <div>
+                              <p className="text-sm font-semibold text-white">{p.name}</p>
+                              <p className="text-xs text-pixo-muted">{p.description}</p>
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-3">
+                            <span className="text-sm font-bold text-pixo-yellow">🪙 {p.price.toLocaleString()}</span>
+                            <Button size="sm" variant={owned ? "secondary" : "primary"} disabled={owned} onClick={() => buyPass(p.id)}>
+                              {owned ? "✓ Owned" : buyingPass === p.id ? "Buying…" : "BUY"}
+                            </Button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
                 {experience.storeItems.length === 0 ? (
-                  <p className="text-sm text-pixo-muted">This experience has no store items yet.</p>
+                  <p className="text-sm text-pixo-muted">No store items yet.</p>
                 ) : (
                   experience.storeItems.map((id) => (
                     <Link key={id} href={`/marketplace/${id}`} className="block rounded-xl border border-pixo-border bg-pixo-surface px-4 py-3 transition-colors hover:border-pixo-border2">
@@ -265,9 +311,16 @@ export default function GameDetailPage() {
                   <p className="text-xs text-pixo-muted">@{creator?.username}</p>
                   <p className="mt-1 text-sm text-white/75">{creator?.bio}</p>
                 </div>
-                <Link href={`/profile/${creator?.username}`}>
-                  <Button variant="secondary" size="sm">View profile</Button>
-                </Link>
+                <div className="flex flex-col gap-2">
+                  {user?.id === experience.creatorId && experience.projectId && (
+                    <Link href={`/studio/${experience.projectId}`}>
+                      <Button variant="primary" size="sm" className="w-full">🛠 Edit in Studio</Button>
+                    </Link>
+                  )}
+                  <Link href={`/profile/${creator?.username}`}>
+                    <Button variant="secondary" size="sm" className="w-full">View profile</Button>
+                  </Link>
+                </div>
               </div>
             )}
 

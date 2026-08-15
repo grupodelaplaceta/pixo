@@ -25,6 +25,21 @@ Available API (conceptual, single-player demo):
 - data.get(key), data.set(key, value)
 Write clean, commented code.`;
 
+const GAME_PROMPT = `You are PIXO Studio's full-game builder. You design a COMPLETE playable game in one response.
+Respond with ONLY a JSON object. No markdown, no prose, no code fences.
+The object must match exactly:
+{
+  "name": string,
+  "description": string,
+  "scene": [ { "kind": "cube" | "sphere" | "cylinder" | "plane" | "spawn" | "light" | "terrain", "name": string, "position": [x,y,z], "rotation": [rx,ry,rz], "scale": [sx,sy,sz], "color": "#rrggbb" } ],
+  "script": string
+}
+Rules:
+- Use y=0 as the ground; a plane uses scale [w,1,d] at y=0.
+- Always include a "spawn" and at least one "light".
+- Keep scenes under 25 objects but make them fun and cohesive.
+- The script must use the PIXO API (player.onJoin, ui.toast, events.on, physics.setGravity, teleports.teleport, data.get/set) and be plain JavaScript.`;
+
 export async function POST(req: Request) {
   let body: { prompt?: string; apiKey?: string; baseUrl?: string; model?: string; task?: string };
   try {
@@ -37,7 +52,7 @@ export async function POST(req: Request) {
   if (!apiKey) return NextResponse.json({ error: "API key required. Add yours in Settings → AI." }, { status: 400 });
   if (!prompt?.trim()) return NextResponse.json({ error: "Prompt is empty." }, { status: 400 });
 
-  const system = task === "script" ? SCRIPT_PROMPT : SCENE_PROMPT;
+  const system = task === "script" ? SCRIPT_PROMPT : task === "game" ? GAME_PROMPT : SCENE_PROMPT;
 
   const endpoint = `${(baseUrl || "https://api.deepseek.com").replace(/\/+$/, "")}/chat/completions`;
 

@@ -24,7 +24,7 @@ export function ItemArt({ item, className }: { item: Item; className?: string })
       {slot === "shoes" && <Sneaker color={color} accent={accent} />}
       {slot === "hat" && <Cap color={color} accent={accent} />}
       {slot === "hair" && <Hair color={color} accent={accent} />}
-      {slot === "accessory" && (icon.includes("🕶") || item.id.includes("glasses") ? <Glasses color={color} accent={accent} /> : icon.includes("🤖") || item.id.includes("backpack") ? <Backpack color={color} accent={accent} /> : icon.includes("🪽") || item.id.includes("wings") ? <Wings color={color} accent={accent} /> : <Spark color={color} accent={accent} />)}
+      {slot === "accessory" && (icon.includes("🕶") || item.id.includes("glasses") ? <Glasses color={color} accent={accent} /> : icon.includes("🤖") || item.id.includes("backpack") ? <Backpack color={color} accent={accent} /> : icon.includes("🪽") || item.id.includes("wings") ? <Wings color={color} accent={accent} /> : icon.includes("🧩") || item.id.includes("acc") ? <BlockArt color={color} accent={accent} /> : <Spark color={color} accent={accent} />)}
       {slot === "animation" && <AnimationIcon color={color} accent={accent} />}
       {slot === "emote" && <EmoteIcon color={color} accent={accent} />}
       {(slot === "gear" || item.category === "game_assets") && <Crate color={color} accent={accent} />}
@@ -166,6 +166,17 @@ function Spark({ color, accent }: { color: string; accent: string }) {
   return (
     <g>
       <path d="M48 18 l7 16 17 3 -13 12 4 17 -15 -9 -15 9 4 -17 -13 -12 17 -3 Z" fill={color} stroke={accent} strokeWidth="3" strokeLinejoin="round" />
+    </g>
+  );
+}
+
+function BlockArt({ color, accent }: { color: string; accent: string }) {
+  return (
+    <g>
+      <rect x="22" y="22" width="26" height="26" rx="5" fill={color} stroke="rgba(0,0,0,0.25)" strokeWidth="2" />
+      <rect x="48" y="22" width="26" height="26" rx="5" fill={accent} stroke="rgba(0,0,0,0.25)" strokeWidth="2" />
+      <rect x="22" y="48" width="26" height="26" rx="5" fill={accent} stroke="rgba(0,0,0,0.25)" strokeWidth="2" />
+      <rect x="48" y="48" width="26" height="26" rx="5" fill={color} stroke="rgba(0,0,0,0.25)" strokeWidth="2" />
     </g>
   );
 }

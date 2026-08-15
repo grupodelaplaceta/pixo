@@ -15,6 +15,7 @@ import type {
   Experience,
   Friendship,
   Follow,
+  GamePass,
   InventoryItem,
   Item,
   Notification,
@@ -23,10 +24,12 @@ import type {
   ReportStatus,
   ReportTarget,
   StudioProject,
+  ThumbnailSpec,
   TransactionKind,
   User,
 } from "@/types";
 import { buildSeedDatabase } from "@/lib/data/seed";
+import { slugify } from "@/lib/utils/format";
 
 export interface PixoDataAdapter {
   getDb(): Promise<Database>;
@@ -52,7 +55,12 @@ const localAdapter: PixoDataAdapter = {
       const parsed = JSON.parse(raw) as Database;
       // Merge with seed to pick up newly added seed fields across versions.
       const seed = buildSeedDatabase();
-      return { ...seed, ...parsed, users: parsed.users ?? seed.users };
+      const db: Database = { ...seed, ...parsed, users: parsed.users ?? seed.users };
+      // Normalize fields added in later versions so older localStorage data
+      // still satisfies the current type shape.
+      db.experiences = db.experiences.map((e) => ({ ...e, passes: e.passes ?? [] }));
+      db.ownedPasses = db.ownedPasses ?? {};
+      return db;
     } catch {
       const db = buildSeedDatabase();
       window.localStorage.setItem(DB_KEY, JSON.stringify(db));
@@ -77,6 +85,13 @@ function uid(prefix: string): string {
 
 function clone<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T;
+}
+
+function bumpVersion(version: string): string {
+  const parts = version.split(".").map((n) => Number.parseInt(n, 10) || 0);
+  while (parts.length < 3) parts.push(0);
+  parts[2] += 1;
+  return parts.join(".");
 }
 
 // ---------------------------------------------------------------------------
@@ -270,6 +285,7 @@ export const api = {
     accent: string;
     icon: string;
     rarity: Item["style"]["rarity"];
+    texture?: string;
   }): Promise<Item> {
     const db = await adapter.getDb();
     const item: Item = {
@@ -283,7 +299,7 @@ export const api = {
       likes: 0,
       sales: 0,
       createdAt: new Date().toISOString(),
-      style: { color: input.color, accent: input.accent, icon: input.icon, rarity: input.rarity },
+      style: { color: input.color, accent: input.accent, icon: input.icon, rarity: input.rarity, texture: input.texture },
     };
     db.items.unshift(item);
     db.inventory[input.creatorId] = db.inventory[input.creatorId] ?? [];
@@ -649,14 +665,93 @@ export const api = {
     await adapter.saveDb(db);
   },
 
-  async publishProject(projectId: string, meta: { name: string; description: string; category: string; ageRating: string; visibility: "public" | "private"; maxPlayers: number }): Promise<StudioProject> {
+  async publishProject(
+    projectId: string,
+    meta: {
+      name: string;
+      description: string;
+      category: string;
+      ageRating: string;
+      visibility: "public" | "private";
+      maxPlayers: number;
+      thumbnail?: ThumbnailSpec;
+      developerProducts?: { id: string; name: string; price: number; description: string }[];
+    },
+  ): Promise<StudioProject> {
     const db = await adapter.getDb();
     const project = db.projects.find((p) => p.id === projectId);
     if (!project) throw new Error("Project not found.");
     project.name = meta.name;
     project.description = meta.description;
     project.visibility = meta.visibility === "public" ? "under_review" : "private";
+    project.thumbnail = meta.thumbnail;
+    project.developerProducts = meta.developerProducts;
     project.updatedAt = new Date().toISOString();
+
+    // Detect the engine world from placed game systems so PLAY launches the
+    // right demo.
+    const hasObby = project.scene.some((n) => n.props?.system === "obby" || n.props?.system === "rounds");
+    const world = hasObby ? "obby" : "urbania";
+    const thumb = meta.thumbnail ?? { from: "#1b1035", to: "#7c5cff", icon: "🎮", flavor: "obby" };
+    const passes: GamePass[] = (meta.developerProducts ?? []).map((p) => ({
+      id: p.id,
+      name: p.name,
+      description: p.description,
+      price: Math.max(0, Math.floor(p.price)),
+      icon: "🛒",
+    }));
+
+    const slug = slugify(meta.name) || project.id;
+    const existing = db.experiences.find((e) => e.slug === slug || e.name.toLowerCase() === meta.name.toLowerCase());
+    if (existing) {
+      existing.name = meta.name;
+      existing.description = meta.description;
+      existing.category = meta.category || existing.category;
+      existing.ageRating = meta.ageRating || existing.ageRating;
+      existing.maxPlayers = meta.maxPlayers;
+      existing.thumbnail = thumb;
+      existing.visibility = meta.visibility === "public" ? "public" : "private";
+      existing.world = world;
+      existing.playable = true;
+      existing.passes = passes.length ? passes : existing.passes;
+      existing.projectId = project.id;
+      existing.version = bumpVersion(existing.version);
+      existing.updates.unshift({
+        id: uid("up"),
+        version: existing.version,
+        date: new Date().toISOString(),
+        notes: "Updated from PIXO Studio.",
+      });
+    } else {
+      db.experiences.unshift({
+        id: uid("e"),
+        slug,
+        name: meta.name,
+        description: meta.description,
+        creatorId: project.ownerId,
+        category: meta.category || "Adventure",
+        genre: world === "obby" ? "Platformer" : "Exploration",
+        thumbnail: thumb,
+        currentPlayers: 0,
+        maxPlayers: meta.maxPlayers,
+        likes: 0,
+        dislikes: 0,
+        favorites: 0,
+        visits: 0,
+        publishedAt: new Date().toISOString(),
+        version: "1.0.0",
+        ageRating: meta.ageRating || "Everyone",
+        visibility: meta.visibility === "public" ? "public" : "private",
+        tags: [meta.category.toLowerCase(), "studio", "pixo"],
+        playable: true,
+        world,
+        servers: [],
+        updates: [],
+        storeItems: [],
+        passes,
+        projectId: project.id,
+      });
+    }
     await adapter.saveDb(db);
     return clone(project);
   },
@@ -666,6 +761,83 @@ export const api = {
   async getAchievements(userId: string) {
     const db = await adapter.getDb();
     return clone(db.achievements[userId] ?? []);
+  },
+
+  /** Award a badge/achievement to a user (idempotent). */
+  async awardAchievement(userId: string, achievementId: string) {
+    const db = await adapter.getDb();
+    let list = db.achievements[userId];
+    if (!list) {
+      // If the user has no list yet, seed it from the demo user's set so
+      // every badge can be earned.
+      list = clone(buildSeedDatabase().achievements.u_nova ?? []);
+      db.achievements[userId] = list;
+    }
+    const badge = list.find((a) => a.id === achievementId);
+    if (badge && !badge.awarded) {
+      badge.awarded = true;
+      db.notifications.unshift({
+        id: uid("n"),
+        userId,
+        type: "system",
+        title: "Badge unlocked",
+        body: `${badge.icon} ${badge.name} — ${badge.description}`,
+        createdAt: new Date().toISOString(),
+        read: false,
+        link: "/notifications",
+      });
+      await adapter.saveDb(db);
+      return clone(badge);
+    }
+    return badge ? clone(badge) : null;
+  },
+
+  // --- game passes / developer products -------------------------------------
+
+  async getOwnedPasses(userId: string): Promise<string[]> {
+    const db = await adapter.getDb();
+    return clone(db.ownedPasses[userId] ?? []);
+  },
+
+  async buyGamePass(userId: string, experienceId: string, passId: string): Promise<{ balance: number; passId: string }> {
+    const db = await adapter.getDb();
+    const exp = db.experiences.find((e) => e.id === experienceId);
+    if (!exp) throw new Error("Experience not found.");
+    const pass = exp.passes.find((p) => p.id === passId);
+    if (!pass) throw new Error("Game pass not found.");
+    const owned = db.ownedPasses[userId] ?? [];
+    if (owned.includes(passId)) throw new Error("You already own this pass.");
+    const balance = db.wallets[userId] ?? 0;
+    if (balance < pass.price) throw new Error("Not enough Pixos.");
+    db.wallets[userId] = balance - pass.price;
+    db.ownedPasses[userId] = [...owned, passId];
+    db.pixosTransactions.push({
+      id: uid("t"),
+      userId,
+      amount: -pass.price,
+      kind: "game_pass",
+      description: `Game Pass — ${pass.name} (${exp.name})`,
+      createdAt: new Date().toISOString(),
+    });
+    // Simulated creator revenue split (70/30) on passes.
+    const revenue = Math.floor(pass.price * 0.7);
+    if (revenue > 0 && exp.creatorId !== userId) {
+      db.wallets[exp.creatorId] = (db.wallets[exp.creatorId] ?? 0) + revenue;
+      db.creatorRevenues.push({
+        id: uid("cr"),
+        creatorId: exp.creatorId,
+        amount: revenue,
+        source: `Pass sale — ${pass.name}`,
+        createdAt: new Date().toISOString(),
+      });
+    }
+    await adapter.saveDb(db);
+    return { balance: db.wallets[userId], passId };
+  },
+
+  async getCreatorRevenues(creatorId: string) {
+    const db = await adapter.getDb();
+    return clone(db.creatorRevenues.filter((r) => r.creatorId === creatorId));
   },
 
   // --- search ---------------------------------------------------------------

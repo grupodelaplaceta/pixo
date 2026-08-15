@@ -49,8 +49,8 @@ export default function AvatarPage() {
   }, [user?.id]);
 
   const styleResolver = useMemo(() => {
-    const map = new Map<string, { color: string; accent: string; icon?: string }>();
-    for (const it of ownedItems) map.set(it.id, { color: it.style.color, accent: it.style.accent, icon: it.style.icon });
+    const map = new Map<string, { color: string; accent: string; icon?: string; texture?: string }>();
+    for (const it of ownedItems) map.set(it.id, { color: it.style.color, accent: it.style.accent, icon: it.style.icon, texture: it.style.texture });
     return (id: string) => {
       const s = map.get(id);
       if (s) return s;

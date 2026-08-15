@@ -69,6 +69,7 @@ export function StudioCanvas({ nodes, selectedId, tool, snap = false, onSelect, 
     const orbit = { theta: 0.9, phi: 1.1, radius: 22, target: new THREE.Vector3(0, 2, 0) };
 
     let dragging = false;
+    let panning = false;
     let dragObject: THREE.Object3D | null = null;
     let dragNodeId: string | null = null;
     let startX = 0;
@@ -102,6 +103,12 @@ export function StudioCanvas({ nodes, selectedId, tool, snap = false, onSelect, 
     }
 
     const onPointerDown = (e: PointerEvent) => {
+      if (e.button === 2) {
+        panning = true;
+        startX = e.clientX;
+        startY = e.clientY;
+        return;
+      }
       if (e.button !== 0) return;
       dragging = true;
       startX = e.clientX;
@@ -133,6 +140,21 @@ export function StudioCanvas({ nodes, selectedId, tool, snap = false, onSelect, 
     const onPointerMove = (e: PointerEvent) => {
       const dx = e.clientX - startX;
       const dy = e.clientY - startY;
+
+      if (panning) {
+        // Pan the view with right-drag.
+        const scale = orbit.radius * 0.0016;
+        const fwd = new THREE.Vector3();
+        camera.getWorldDirection(fwd);
+        const camRight = new THREE.Vector3().crossVectors(fwd, new THREE.Vector3(0, 1, 0)).normalize();
+        const camUp = new THREE.Vector3().crossVectors(camRight, fwd).normalize();
+        orbit.target.addScaledVector(camRight, -dx * scale);
+        orbit.target.addScaledVector(camUp, dy * scale);
+        startX = e.clientX;
+        startY = e.clientY;
+        setCamera();
+        return;
+      }
 
       if (dragging && dragObject && dragNodeId && dragObject.userData.nodeId) {
         const t = propsRef.current.tool;
@@ -176,8 +198,9 @@ export function StudioCanvas({ nodes, selectedId, tool, snap = false, onSelect, 
       return raycaster;
     }
 
-    const onPointerUp = () => {
+    const onPointerUp = (e: PointerEvent) => {
       dragging = false;
+      panning = false;
       dragObject = null;
       dragNodeId = null;
     };
@@ -188,10 +211,31 @@ export function StudioCanvas({ nodes, selectedId, tool, snap = false, onSelect, 
       setCamera();
     };
 
+    // Focus the camera on the selected object (F key).
+    const focusSelected = () => {
+      const sel = selectedRef.current;
+      const obj = sel ? objectsRef.current.get(sel) : null;
+      if (!obj) return;
+      const p = new THREE.Vector3();
+      obj.getWorldPosition(p);
+      orbit.target.lerp(p, 0.6);
+      orbit.radius = 6;
+      setCamera();
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement;
+      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
+      if (e.key.toLowerCase() === "f") {
+        e.preventDefault();
+        focusSelected();
+      }
+    };
+
     renderer.domElement.addEventListener("pointerdown", onPointerDown);
     window.addEventListener("pointermove", onPointerMove);
     window.addEventListener("pointerup", onPointerUp);
     renderer.domElement.addEventListener("wheel", onWheel, { passive: false });
+    window.addEventListener("keydown", onKeyDown);
 
     // Reconcile scene graph whenever nodes change.
     const reconcile = () => {
@@ -264,6 +308,7 @@ export function StudioCanvas({ nodes, selectedId, tool, snap = false, onSelect, 
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("pointerup", onPointerUp);
       renderer.domElement.removeEventListener("wheel", onWheel);
+      window.removeEventListener("keydown", onKeyDown);
       objectsRef.current.clear();
       renderer.dispose();
       container.removeChild(renderer.domElement);

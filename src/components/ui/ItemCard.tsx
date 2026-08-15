@@ -7,11 +7,9 @@ import { PixosIcon } from "@/components/ui/PixosIcon";
 import { ItemArt } from "@/components/ui/ItemArt";
 import { formatNumber } from "@/lib/utils/format";
 
-const rarityTone: Record<Item["style"]["rarity"], "muted" | "cyan" | "accent" | "yellow"> = {
+const rarityTone: Record<Item["style"]["rarity"], "muted" | "yellow"> = {
   common: "muted",
-  rare: "cyan",
-  epic: "accent",
-  legendary: "yellow",
+  limited: "yellow",
 };
 
 export function ItemCard({ item, creator }: { item: Item; creator?: User | null }) {

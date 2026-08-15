@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import * as THREE from "three";
 import type { AvatarConfig, Item } from "@/types";
 import { api } from "@/lib/db";
 import { useSession } from "@/lib/store/session";
@@ -12,6 +13,8 @@ import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 import { PixosIcon } from "@/components/ui/PixosIcon";
 import { AvatarCanvas } from "@/components/three/AvatarCanvas";
+import { RevenueSplit } from "@/components/ui/RevenueSplit";
+import { GarmentTextureEditor } from "@/components/designer/GarmentTextureEditor";
 import { cn } from "@/lib/utils/cn";
 
 const garments: { slot: "shirt" | "pants" | "shoes" | "hat"; label: string; icon: string; category: Item["category"] }[] = [
@@ -21,7 +24,10 @@ const garments: { slot: "shirt" | "pants" | "shoes" | "hat"; label: string; icon
   { slot: "hat", label: "Hat", icon: "🧢", category: "accessories" },
 ];
 
-const rarities: Item["style"]["rarity"][] = ["common", "rare", "epic", "legendary"];
+const rarities: { value: Item["style"]["rarity"]; label: string }[] = [
+  { value: "common", label: "Normal" },
+  { value: "limited", label: "Limited" },
+];
 
 export default function DesignerPage() {
   const router = useRouter();
@@ -35,13 +41,29 @@ export default function DesignerPage() {
   const [rarity, setRarity] = useState<Item["style"]["rarity"]>("common");
   const [allItems, setAllItems] = useState<Item[]>([]);
   const [publishing, setPublishing] = useState(false);
+  const [textureRevision, setTextureRevision] = useState(0);
+  const shirtTextureRef = useRef<THREE.Texture | null>(null);
+  const pantsTextureRef = useRef<THREE.Texture | null>(null);
+  const textureCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
   useEffect(() => {
     api.getItems().then(setAllItems);
   }, []);
 
+  const handleTextureCanvas = useCallback(
+    (canvas: HTMLCanvasElement) => {
+      textureCanvasRef.current = canvas;
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      if (garment.slot === "shirt") shirtTextureRef.current = tex;
+      else if (garment.slot === "pants") pantsTextureRef.current = tex;
+      setTextureRevision((r) => r + 1);
+    },
+    [garment.slot],
+  );
+
   const resolver = useMemo(() => {
-    const map = new Map(allItems.map((i) => [i.id, { color: i.style.color, accent: i.style.accent, icon: i.style.icon }]));
+    const map = new Map(allItems.map((i) => [i.id, { color: i.style.color, accent: i.style.accent, icon: i.style.icon, texture: i.style.texture }]));
     return (id: string) => {
       if (id === "design") return { color: primary, accent };
       const s = map.get(id);
@@ -86,6 +108,8 @@ export default function DesignerPage() {
         accent,
         icon: garment.icon,
         rarity,
+        texture:
+          garment.slot === "shirt" || garment.slot === "pants" ? textureCanvasRef.current?.toDataURL("image/png") : undefined,
       });
       toast.success("Published!", `${item.name} is now on the Marketplace.`);
       router.push(`/marketplace/${item.id}`);
@@ -153,16 +177,31 @@ export default function DesignerPage() {
               <div className="flex gap-2">
                 {rarities.map((r) => (
                   <button
-                    key={r}
-                    onClick={() => setRarity(r)}
-                    className={cn("chip capitalize", rarity === r && "border-pixo-accent bg-pixo-accent/15 text-white")}
+                    key={r.value}
+                    onClick={() => setRarity(r.value)}
+                    className={cn("chip capitalize", rarity === r.value && "border-pixo-accent bg-pixo-accent/15 text-white")}
                   >
-                    {r}
+                    {r.label}
                   </button>
                 ))}
               </div>
             </div>
           </div>
+
+          {(garment.slot === "shirt" || garment.slot === "pants") && (
+            <div className="card space-y-3 p-5">
+              <div>
+                <p className="text-xs font-bold uppercase tracking-wider text-pixo-dim">2D texture</p>
+                <p className="mt-1 text-[11px] text-pixo-muted">Paint your design on the template, then export/import it as a PNG. It maps onto the 3D preview.</p>
+              </div>
+              <GarmentTextureEditor
+                garment={garment.slot}
+                primary={primary}
+                accent={accent}
+                onCanvas={handleTextureCanvas}
+              />
+            </div>
+          )}
 
           <div className="card space-y-4 p-5">
             <div>
@@ -173,6 +212,7 @@ export default function DesignerPage() {
               <label className="mb-1.5 block text-xs font-semibold text-pixo-muted">Price (Pixos)</label>
               <input className="input" type="number" min={0} value={price} onChange={(e) => setPrice(Math.max(0, Number(e.target.value)))} />
             </div>
+            <RevenueSplit price={price} />
             <Button className="w-full" onClick={publish} disabled={publishing}>
               {publishing ? "Publishing…" : "🚀 Publish to Marketplace"}
             </Button>
@@ -183,7 +223,15 @@ export default function DesignerPage() {
         <div className="relative h-[420px] overflow-hidden rounded-2xl border border-pixo-border bg-pixo-bg2 sm:h-[520px]">
           <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_30%,rgba(124,92,255,0.14),transparent_60%)]" />
           {previewConfig ? (
-            <AvatarCanvas config={previewConfig} styleResolver={resolver} framing="full" className="h-full w-full" />
+            <AvatarCanvas
+              config={previewConfig}
+              styleResolver={resolver}
+              framing="full"
+              className="h-full w-full"
+              revision={textureRevision}
+              shirtTexture={garment.slot === "shirt" ? shirtTextureRef.current : null}
+              pantsTexture={garment.slot === "pants" ? pantsTextureRef.current : null}
+            />
           ) : (
             <div className="grid h-full place-items-center text-pixo-muted">Loading avatar…</div>
           )}

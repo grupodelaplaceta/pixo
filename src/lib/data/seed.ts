@@ -128,7 +128,7 @@ export const seedItems: Item[] = [
     likes: 2400,
     sales: 18320,
     createdAt: daysAgo(90),
-    style: { color: "#00d4ff", accent: "#7c5cff", icon: "🧥", rarity: "epic" },
+    style: { color: "#00d4ff", accent: "#7c5cff", icon: "🧥", rarity: "limited" },
   },
   {
     id: "i_cyber_glasses",
@@ -141,7 +141,7 @@ export const seedItems: Item[] = [
     likes: 4100,
     sales: 24900,
     createdAt: daysAgo(110),
-    style: { color: "#7c5cff", accent: "#00d4ff", icon: "🕶️", rarity: "rare" },
+    style: { color: "#7c5cff", accent: "#00d4ff", icon: "🕶️", rarity: "common" },
   },
   {
     id: "i_pixel_cap",
@@ -167,7 +167,7 @@ export const seedItems: Item[] = [
     likes: 3100,
     sales: 9800,
     createdAt: daysAgo(75),
-    style: { color: "#2b2b40", accent: "#ffc857", icon: "🧥", rarity: "epic" },
+    style: { color: "#2b2b40", accent: "#ffc857", icon: "🧥", rarity: "limited" },
   },
   {
     id: "i_golden_wings",
@@ -180,7 +180,7 @@ export const seedItems: Item[] = [
     likes: 9200,
     sales: 410,
     createdAt: daysAgo(40),
-    style: { color: "#ffc857", accent: "#fff3d6", icon: "🪽", rarity: "legendary" },
+    style: { color: "#ffc857", accent: "#fff3d6", icon: "🪽", rarity: "limited" },
   },
   {
     id: "i_racing_helmet",
@@ -193,7 +193,7 @@ export const seedItems: Item[] = [
     likes: 1900,
     sales: 7400,
     createdAt: daysAgo(120),
-    style: { color: "#ff5c6c", accent: "#ffffff", icon: "🏍️", rarity: "rare" },
+    style: { color: "#ff5c6c", accent: "#ffffff", icon: "🏍️", rarity: "common" },
   },
   {
     id: "i_robot_backpack",
@@ -206,7 +206,7 @@ export const seedItems: Item[] = [
     likes: 5600,
     sales: 2100,
     createdAt: daysAgo(60),
-    style: { color: "#3ddc84", accent: "#7c5cff", icon: "🤖", rarity: "epic" },
+    style: { color: "#3ddc84", accent: "#7c5cff", icon: "🤖", rarity: "limited" },
   },
   {
     id: "i_pixel_jeans",
@@ -232,7 +232,7 @@ export const seedItems: Item[] = [
     likes: 2100,
     sales: 9800,
     createdAt: daysAgo(130),
-    style: { color: "#00d4ff", accent: "#0b0b13", icon: "👟", rarity: "rare" },
+    style: { color: "#00d4ff", accent: "#0b0b13", icon: "👟", rarity: "common" },
   },
   {
     id: "i_neon_hair",
@@ -245,7 +245,7 @@ export const seedItems: Item[] = [
     likes: 1400,
     sales: 15400,
     createdAt: daysAgo(160),
-    style: { color: "#7c5cff", accent: "#00d4ff", icon: "💇", rarity: "rare" },
+    style: { color: "#7c5cff", accent: "#00d4ff", icon: "💇", rarity: "common" },
   },
   {
     id: "i_wave_emote",
@@ -284,7 +284,7 @@ export const seedItems: Item[] = [
     likes: 2600,
     sales: 3100,
     createdAt: daysAgo(80),
-    style: { color: "#3ddc84", accent: "#00d4ff", icon: "🤸", rarity: "epic" },
+    style: { color: "#3ddc84", accent: "#00d4ff", icon: "🤸", rarity: "limited" },
   },
 ];
 
@@ -326,6 +326,9 @@ export const seedExperiences: Experience[] = [
       { id: "up3", version: "3.1.0", date: daysAgo(60), notes: "Added the northern shopping district." },
     ],
     storeItems: ["i_urban_jacket"],
+    passes: [
+      { id: "p_urban_vip", name: "Urbania VIP", description: "Golden name, VIP plaza access and double daily rewards.", price: 800, icon: "💎" },
+    ],
   },
   {
     id: "e_cityracer",
@@ -354,6 +357,9 @@ export const seedExperiences: Experience[] = [
     ],
     updates: [],
     storeItems: ["i_racing_helmet"],
+    passes: [
+      { id: "p_racer_vip", name: "Racing VIP", description: "Unlock the nitro boost and exclusive liveries.", price: 500, icon: "🏁" },
+    ],
   },
   {
     id: "e_pixelarena",
@@ -379,6 +385,9 @@ export const seedExperiences: Experience[] = [
     servers: [],
     updates: [],
     storeItems: [],
+    passes: [
+      { id: "p_arena_bp", name: "Pixel Arena Battle Pass", description: "Season 4 pass with exclusive skins and gear.", price: 1200, icon: "⚔️" },
+    ],
   },
   {
     id: "e_skyislands",
@@ -404,6 +413,7 @@ export const seedExperiences: Experience[] = [
     servers: [],
     updates: [],
     storeItems: [],
+    passes: [],
   },
   {
     id: "e_zombieescape",
@@ -429,6 +439,7 @@ export const seedExperiences: Experience[] = [
     servers: [],
     updates: [],
     storeItems: [],
+    passes: [],
   },
   {
     id: "e_obby",
@@ -454,6 +465,9 @@ export const seedExperiences: Experience[] = [
     servers: [],
     updates: [],
     storeItems: [],
+    passes: [
+      { id: "p_obby_fast", name: "Speedrun Pass", description: "Ghost replays, checkpoints and a golden trail.", price: 350, icon: "⚡" },
+    ],
   },
   {
     id: "e_racinglegen",
@@ -479,6 +493,7 @@ export const seedExperiences: Experience[] = [
     servers: [],
     updates: [],
     storeItems: [],
+    passes: [],
   },
   {
     id: "e_petworld",
@@ -504,6 +519,7 @@ export const seedExperiences: Experience[] = [
     servers: [],
     updates: [],
     storeItems: [],
+    passes: [],
   },
 ];
 
@@ -673,6 +689,9 @@ export function buildSeedDatabase(): Database {
       { id: "a3", name: "Collector", description: "Own 10 items", icon: "🎒", awarded: true },
       { id: "a4", name: "Creator", description: "Published your first experience", icon: "🛠️", awarded: false },
       { id: "a5", name: "Social", description: "Make 10 friends", icon: "🤝", awarded: false },
+      { id: "a_gem", name: "Gem Hunter", description: "Collect your first gem in Obby World", icon: "💎", awarded: false },
+      { id: "a_obby3", name: "Obby Rookie", description: "Complete 3 rounds in Obby World", icon: "🥉", awarded: false },
+      { id: "a_obby10", name: "Obby Pro", description: "Complete 10 rounds in Obby World", icon: "🏆", awarded: false },
     ],
   };
 
@@ -714,6 +733,7 @@ export function buildSeedDatabase(): Database {
     reports: seedReports,
     achievements,
     projects: seedProjects,
+    ownedPasses: {},
     sessionUserId: "u_nova",
   };
 }

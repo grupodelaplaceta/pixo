@@ -19,14 +19,20 @@ export default function CreatePage() {
   const router = useRouter();
   const [projects, setProjects] = useState<StudioProject[]>([]);
   const [experiences, setExperiences] = useState<Experience[]>([]);
+  const [salesRevenue, setSalesRevenue] = useState(0);
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
 
   async function load() {
     if (!user) return;
-    const [p, e] = await Promise.all([api.getProjects(user.id), api.getExperiencesByCreator(user.id)]);
+    const [p, e, revs] = await Promise.all([
+      api.getProjects(user.id),
+      api.getExperiencesByCreator(user.id),
+      api.getCreatorRevenues(user.id),
+    ]);
     setProjects(p);
     setExperiences(e);
+    setSalesRevenue(revs.reduce((a, r) => a + r.amount, 0));
     setLoading(false);
   }
 
@@ -47,7 +53,8 @@ export default function CreatePage() {
 
   const totalVisits = experiences.reduce((a, e) => a + e.visits, 0);
   const totalLikes = experiences.reduce((a, e) => a + e.likes, 0);
-  const totalRevenue = experiences.reduce((a, e) => a + Math.round(e.visits * 0.35), 0);
+  const visitsRevenue = experiences.reduce((a, e) => a + Math.round(e.visits * 0.35), 0);
+  const totalRevenue = visitsRevenue + salesRevenue;
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
@@ -61,6 +68,9 @@ export default function CreatePage() {
           <Link href="/create/designer">
             <Button variant="secondary" size="lg">🎨 Design clothing</Button>
           </Link>
+          <Link href="/create/accessory">
+            <Button variant="secondary" size="lg">🧩 Build accessory</Button>
+          </Link>
           <Button size="lg" onClick={createExperience} disabled={creating}>
             {creating ? "Creating…" : "+ CREATE EXPERIENCE"}
           </Button>
@@ -73,6 +83,29 @@ export default function CreatePage() {
         <StatCard label="Total likes" value={formatNumber(totalLikes)} icon="❤️" />
         <StatCard label="Est. revenue" value={`${formatNumber(totalRevenue)} Pixos`} icon="🪙" />
         <StatCard label="Published" value={formatNumber(experiences.length)} icon="🚀" />
+      </div>
+
+      {/* Commission preview */}
+      <div className="mt-4 rounded-2xl border border-pixo-border bg-pixo-surface p-4">
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-wider text-pixo-dim">Commission split</p>
+            <p className="mt-0.5 text-sm text-white">
+              You keep <span className="font-bold text-pixo-green">70%</span> of every sale · PIXO keeps 30%
+            </p>
+          </div>
+          <div className="ml-auto flex flex-wrap gap-x-6 gap-y-2 text-sm">
+            <span className="text-pixo-muted">
+              Game visits <span className="font-bold text-white">≈ {formatNumber(visitsRevenue)}</span>
+            </span>
+            <span className="text-pixo-muted">
+              Marketplace & passes <span className="font-bold text-white">+ {formatNumber(salesRevenue)}</span>
+            </span>
+            <span className="text-pixo-muted">
+              Total <span className="font-bold text-pixo-accent2">{formatNumber(totalRevenue)} Pixos</span>
+            </span>
+          </div>
+        </div>
       </div>
 
       {/* Projects */}

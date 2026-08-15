@@ -8,7 +8,7 @@ import * as THREE from "three";
 import RAPIER from "@dimforge/rapier3d-compat";
 import { PixoEngine } from "../core/Engine";
 import { PlayerController } from "../core/PlayerController";
-import { SoundFX } from "../core/audio";
+import { sfx } from "../core/audio";
 import { buildAvatarGroup, type StyleResolver } from "../core/AvatarFactory";
 import { AvatarAnimator } from "../core/AvatarAnimator";
 import type { AvatarConfig } from "@/types";
@@ -20,6 +20,7 @@ export interface ObbyHooks {
   onMessage?: (text: string | null) => void;
   onGems?: (collected: number, total: number) => void;
   onScore?: (score: number) => void;
+  onMilestone?: (kind: "gem" | "round", value: number) => void;
 }
 
 const ROUND_SECONDS = 30;
@@ -90,7 +91,7 @@ export class ObbyWorld {
   private movingPlatform?: { body: RAPIER.RigidBody; mesh: THREE.Mesh; baseY: number; baseZ: number };
   private gemsCollected = 0;
   private score = 0;
-  private sfx = new SoundFX();
+  private sfx = sfx;
   private respawnAt = 0;
   private hitAt = 0;
   private roundStart = 0;
@@ -133,6 +134,7 @@ export class ObbyWorld {
 
   build(): ObbyWorld {
     const e = this.engine;
+    sfx.music(true);
     e.spawnGround(160, "#4a6b8a");
 
     // Bright lighting.
@@ -358,6 +360,7 @@ export class ObbyWorld {
         this.burst(gem.mesh.position, "#ffc857", 16);
         this.addScore(10);
         this.hooks.onGems?.(this.gemsCollected, GEMS_PER_ROUND);
+        if (this.gemsCollected === 1) this.hooks.onMilestone?.("gem", 1);
       }
     }
 
@@ -393,6 +396,7 @@ export class ObbyWorld {
       this.addScore(100);
       this.burst(this.goal.position, "#3ddc84", 24);
       this.hooks.onRound?.(this.round);
+      this.hooks.onMilestone?.("round", this.round);
       this.emitMessage(`🎉 Round ${this.round} complete! +100`);
       this.goal.position.set(...goalSpots[this.round % goalSpots.length]);
       this.player.teleport(0, 1.2, 6);
@@ -411,6 +415,7 @@ export class ObbyWorld {
 
   dispose() {
     this.player?.dispose();
+    sfx.music(false);
   }
 }
 

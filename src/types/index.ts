@@ -108,7 +108,9 @@ export interface Item {
     color: string;
     accent: string;
     icon: string;
-    rarity: "common" | "rare" | "epic" | "legendary";
+    rarity: "common" | "limited";
+    /** Optional data-URL texture for custom clothing designs. */
+    texture?: string;
   };
 }
 
@@ -145,6 +147,17 @@ export interface Experience {
   servers: ExperienceServer[];
   updates: ExperienceUpdate[];
   storeItems: ID[];
+  passes: GamePass[];
+  /** Back-reference to the Studio project it was published from. */
+  projectId?: ID;
+}
+
+export interface GamePass {
+  id: ID;
+  name: string;
+  description: string;
+  price: number; // Pixos
+  icon: string;
 }
 
 export interface ThumbnailSpec {
@@ -255,6 +268,10 @@ export interface StudioProject {
   scene: SceneNode[];
   /** Optional game script authored with the AI assistant / script editor. */
   script?: string;
+  /** Configured storefront thumbnail (set when publishing). */
+  thumbnail?: ThumbnailSpec;
+  /** Developer products configured for this experience. */
+  developerProducts?: { id: ID; name: string; price: number; description: string }[];
 }
 
 export type StudioPrimitive = "cube" | "sphere" | "cylinder" | "plane" | "spawn" | "light" | "camera" | "terrain" | "model";
@@ -292,5 +309,6 @@ export interface Database {
   reports: Report[];
   achievements: Record<ID, Achievement[]>;
   projects: StudioProject[];
+  ownedPasses: Record<ID, ID[]>;
   sessionUserId: ID | null;
 }

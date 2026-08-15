@@ -1,0 +1,149 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: dark;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  background-color: #0b0b13;
+  color: #ffffff;
+  font-family: "Outfit", "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  overflow-x: hidden;
+}
+
+/* Typography */
+h1,
+h2,
+h3,
+h4,
+.font-display {
+  font-family: "Space Grotesk", "Inter", ui-sans-serif, system-ui, sans-serif;
+  letter-spacing: -0.02em;
+}
+
+/* Scrollbar */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #2b2b40;
+  border-radius: 999px;
+  border: 2px solid #0b0b13;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #3a3a52;
+}
+
+/* Selection */
+::selection {
+  background: rgba(124, 92, 255, 0.4);
+}
+
+@layer components {
+  .glass {
+    @apply border border-pixo-border bg-pixo-surface/70 backdrop-blur-xl;
+  }
+
+  .card {
+    @apply rounded-2xl border border-pixo-border bg-pixo-surface;
+  }
+
+  .card-hover {
+    @apply transition-all duration-300 hover:-translate-y-1 hover:border-pixo-border2 hover:shadow-card;
+  }
+
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl font-semibold transition-all duration-200 disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .btn-primary {
+    @apply btn bg-brand-gradient text-white shadow-glow hover:brightness-110 active:scale-[0.98];
+  }
+
+  .btn-secondary {
+    @apply btn border border-pixo-border bg-pixo-surface2 text-white hover:border-pixo-border2 hover:bg-pixo-surface3 active:scale-[0.98];
+  }
+
+  .btn-ghost {
+    @apply btn text-pixo-muted hover:bg-pixo-surface2 hover:text-white;
+  }
+
+  .btn-danger {
+    @apply btn bg-pixo-red/90 text-white hover:bg-pixo-red active:scale-[0.98];
+  }
+
+  .input {
+    @apply w-full rounded-xl border border-pixo-border bg-pixo-surface2 px-4 py-2.5 text-sm text-white placeholder-pixo-dim outline-none transition-colors focus:border-pixo-accent focus:ring-2 focus:ring-pixo-accent/30;
+  }
+
+  .chip {
+    @apply inline-flex items-center gap-1.5 rounded-full border border-pixo-border bg-pixo-surface2 px-3 py-1 text-xs font-medium text-pixo-muted transition-colors hover:border-pixo-border2 hover:text-white;
+  }
+
+  .section-title {
+    @apply text-lg font-bold text-white sm:text-xl;
+  }
+
+  .skeleton {
+    @apply relative overflow-hidden rounded-xl bg-pixo-surface2;
+    background-image: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.06), transparent);
+    background-size: 400px 100%;
+    background-repeat: no-repeat;
+    animation: shimmer 1.4s ease infinite;
+  }
+
+  @keyframes shimmer {
+    0% {
+      background-position: -400px 0;
+    }
+    100% {
+      background-position: 400px 0;
+    }
+  }
+}
+
+/* Text gradient helper */
+.text-gradient {
+  background: linear-gradient(120deg, #a78bfa 0%, #7c5cff 40%, #00d4ff 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+/* Grid overlay for hero backgrounds */
+.grid-overlay {
+  background-image:
+    linear-gradient(rgba(124, 92, 255, 0.06) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(124, 92, 255, 0.06) 1px, transparent 1px);
+  background-size: 44px 44px;
+  mask-image: radial-gradient(ellipse at center, black 30%, transparent 75%);
+}
+
+/* PIXO logo */
+.pixo-logo {
+  font-family: "Space Grotesk", "Inter", sans-serif;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+/* Hide scrollbars in horizontal scrollers while keeping scrollability */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}

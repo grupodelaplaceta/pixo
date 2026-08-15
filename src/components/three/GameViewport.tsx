@@ -39,6 +39,8 @@ export default function GameViewport({ world }: { world: string }) {
   const [round, setRound] = useState(0);
   const [timer, setTimer] = useState(30);
   const [message, setMessage] = useState<string | null>(null);
+  const [gems, setGems] = useState({ collected: 0, total: 0 });
+  const [score, setScore] = useState(0);
   const isUrbania = world === "urbania";
   const title = titles[world] ?? world.toUpperCase().replace(/-/g, " ");
 
@@ -101,6 +103,8 @@ export default function GameViewport({ world }: { world: string }) {
             onRound: (r) => setRound(r),
             onTimer: (s) => setTimer(s),
             onMessage: (m) => setMessage(m),
+            onGems: (collected, total) => setGems({ collected, total }),
+            onScore: (s) => setScore(s),
           },
           resolver,
           avatarConfig ?? undefined,
@@ -168,6 +172,20 @@ export default function GameViewport({ world }: { world: string }) {
       {isUrbania && (
         <div className="absolute left-1/2 top-16 -translate-x-1/2 rounded-full border border-pixo-yellow/30 bg-black/60 px-4 py-1.5 text-sm font-bold text-pixo-yellow backdrop-blur">
           🪙 {coins.collected} / {coins.total}
+        </div>
+      )}
+
+      {/* Obby HUD: big timer + gems + score */}
+      {!isUrbania && (
+        <div className="absolute left-1/2 top-14 flex -translate-x-1/2 flex-col items-center gap-1">
+          <div className={`font-display text-5xl font-bold drop-shadow-lg ${timer <= 5 ? "text-pixo-red" : "text-white"}`}>{timer}</div>
+          <div className="h-1.5 w-44 overflow-hidden rounded-full bg-black/40">
+            <div className={`h-full transition-all duration-500 ${timer <= 5 ? "bg-pixo-red" : "bg-brand-gradient"}`} style={{ width: `${(timer / 30) * 100}%` }} />
+          </div>
+          <div className="mt-1 flex items-center gap-3 text-sm font-bold">
+            <span className="rounded-full bg-black/50 px-3 py-1 text-pixo-yellow backdrop-blur">💎 {gems.collected}/{gems.total}</span>
+            <span className="rounded-full bg-black/50 px-3 py-1 text-pixo-accent2 backdrop-blur">★ {score}</span>
+          </div>
         </div>
       )}
 

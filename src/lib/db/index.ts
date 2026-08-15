@@ -259,6 +259,39 @@ export const api = {
     return clone(db.items.filter((i) => i.creatorId === creatorId));
   },
 
+  async createItem(input: {
+    creatorId: string;
+    name: string;
+    description: string;
+    category: Item["category"];
+    slot: Item["slot"];
+    price: number;
+    color: string;
+    accent: string;
+    icon: string;
+    rarity: Item["style"]["rarity"];
+  }): Promise<Item> {
+    const db = await adapter.getDb();
+    const item: Item = {
+      id: uid("i"),
+      name: input.name,
+      description: input.description || "Designed in PIXO Studio.",
+      category: input.category,
+      slot: input.slot,
+      price: Math.max(0, Math.floor(input.price)),
+      creatorId: input.creatorId,
+      likes: 0,
+      sales: 0,
+      createdAt: new Date().toISOString(),
+      style: { color: input.color, accent: input.accent, icon: input.icon, rarity: input.rarity },
+    };
+    db.items.unshift(item);
+    db.inventory[input.creatorId] = db.inventory[input.creatorId] ?? [];
+    db.inventory[input.creatorId].push({ itemId: item.id, acquiredAt: new Date().toISOString(), equipped: false });
+    await adapter.saveDb(db);
+    return clone(item);
+  },
+
   // --- wallet / economy -----------------------------------------------------
   // Economy mutations are validated server-side (in the adapter). The client
   // never passes a raw balance; it passes intents (purchase, reward, ...).

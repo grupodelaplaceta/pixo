@@ -253,6 +253,8 @@ export interface StudioProject {
   createdAt: string;
   updatedAt: string;
   scene: SceneNode[];
+  /** Optional game script authored with the AI assistant / script editor. */
+  script?: string;
 }
 
 export type StudioPrimitive = "cube" | "sphere" | "cylinder" | "plane" | "spawn" | "light" | "camera" | "terrain" | "model";

@@ -10,15 +10,16 @@ interface StudioCanvasProps {
   nodes: SceneNode[];
   selectedId: string | null;
   tool: StudioTool;
+  snap?: boolean;
   onSelect: (id: string | null) => void;
   onNodeChange: (id: string, patch: Partial<SceneNode>) => void;
 }
 
 // Lightweight WebGL viewport for PIXO Studio. Plain Three.js, custom orbit.
-export function StudioCanvas({ nodes, selectedId, tool, onSelect, onNodeChange }: StudioCanvasProps) {
+export function StudioCanvas({ nodes, selectedId, tool, snap = false, onSelect, onNodeChange }: StudioCanvasProps) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const propsRef = useRef({ nodes, selectedId, tool, onSelect, onNodeChange });
-  propsRef.current = { nodes, selectedId, tool, onSelect, onNodeChange };
+  const propsRef = useRef({ nodes, selectedId, tool, snap, onSelect, onNodeChange });
+  propsRef.current = { nodes, selectedId, tool, snap, onSelect, onNodeChange };
 
   const objectsRef = useRef<Map<string, THREE.Object3D>>(new Map());
   const sceneRef = useRef<THREE.Scene | null>(null);
@@ -141,8 +142,11 @@ export function StudioCanvas({ nodes, selectedId, tool, onSelect, onNodeChange }
           const ray = raycasterForPointer(e);
           const pt = new THREE.Vector3();
           if (ray.ray.intersectPlane(plane, pt)) {
-            dragObject.position.set(pt.x, startValue.position.y, pt.z);
-            propsRef.current.onNodeChange(dragNodeId, { position: [pt.x, startValue.position.y, pt.z] });
+            const snapOn = propsRef.current.snap;
+            const x = snapOn ? Math.round(pt.x * 2) / 2 : pt.x;
+            const z = snapOn ? Math.round(pt.z * 2) / 2 : pt.z;
+            dragObject.position.set(x, startValue.position.y, z);
+            propsRef.current.onNodeChange(dragNodeId, { position: [x, startValue.position.y, z] });
           }
         } else if (t === "rotate") {
           const rot = startValue.rotation.y + dx * 0.01;

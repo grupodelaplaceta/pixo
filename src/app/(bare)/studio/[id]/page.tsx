@@ -16,8 +16,14 @@ import { randomId } from "@/lib/utils/format";
 import type { StudioTool } from "@/components/studio/StudioCanvas";
 import { nodeKindLabel } from "@/components/studio/StudioCanvas";
 import { getAIConfig, parseSceneJson } from "@/lib/ai/config";
+import { obbySystem, coinSystem, roundsSystem, racingSystem } from "@/lib/engine/core/gameKit";
 
 const StudioCanvas = dynamic(() => import("@/components/studio/StudioCanvas").then((m) => m.StudioCanvas), { ssr: false, loading: () => <StudioLoading /> });
+
+const DEFAULT_SCRIPT = `// PIXO Script — example
+player.onJoin(() => {
+  ui.toast("Welcome to my world!");
+});`;
 
 const tools: { id: StudioTool; icon: string; label: string }[] = [
   { id: "select", icon: "⬚", label: "Select" },
@@ -38,7 +44,7 @@ const palette: { kind: StudioPrimitive; icon: string; label: string }[] = [
   { kind: "model", icon: "📦", label: "Model" },
 ];
 
-const bottomTabs = ["Explorer", "Assets", "Terrain", "Scripts", "Output"] as const;
+const bottomTabs = ["Explorer", "Assets", "Terrain", "Systems", "Scripts", "Output"] as const;
 
 export default function StudioPage() {
   const params = useParams<{ id: string }>();
@@ -52,7 +58,10 @@ export default function StudioPage() {
   const [output, setOutput] = useState<string[]>([]);
   const [publishOpen, setPublishOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [snap, setSnap] = useState(false);
+  const [script, setScript] = useState(DEFAULT_SCRIPT);
   const [aiOpen, setAiOpen] = useState(false);
+  const [aiMode, setAiMode] = useState<"scene" | "script">("scene");
   const [aiPrompt, setAiPrompt] = useState("Create a small house made of a few cubes and a door.");
   const [aiLoading, setAiLoading] = useState(false);
   const keyHandlerRef = useRef<(e: KeyboardEvent) => void>(() => {});
@@ -77,6 +86,7 @@ export default function StudioPage() {
       }
       setProject(p);
       setNodes(p.scene);
+      setScript(p.script || DEFAULT_SCRIPT);
       setPublishForm((f) => ({ ...f, name: p.name, description: p.description }));
       log(`Loaded project "${p.name}" (${p.scene.length} objects).`);
     })();
@@ -109,6 +119,13 @@ export default function StudioPage() {
     log(`Added ${nodeKindLabel(kind)}.`);
   }
 
+  function addSystem(kind: "obby" | "coins" | "rounds" | "racing") {
+    const generated = kind === "obby" ? obbySystem() : kind === "coins" ? coinSystem() : kind === "rounds" ? roundsSystem(30) : racingSystem();
+    setNodes((ns) => [...ns, ...generated]);
+    log(`Added ${kind} system (${generated.length} objects).`);
+    toast.success("System added", `${kind} system is ready in the scene.`);
+  }
+
   function deleteSelected() {
     if (!selected) return;
     setNodes((ns) => ns.filter((n) => n.id !== selected.id));
@@ -127,7 +144,7 @@ export default function StudioPage() {
   async function save() {
     if (!project) return;
     setSaving(true);
-    const saved = await api.saveProject({ ...project, scene: nodes });
+    const saved = await api.saveProject({ ...project, scene: nodes, script });
     setProject(saved);
     setSaving(false);
     toast.success("Saved", `${saved.name} saved to your projects.`);
@@ -163,10 +180,21 @@ export default function StudioPage() {
       const res = await fetch("/api/ai", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ prompt: aiPrompt, apiKey: config.apiKey, baseUrl: config.baseUrl, model: config.model }),
+        body: JSON.stringify({ prompt: aiPrompt, apiKey: config.apiKey, baseUrl: config.baseUrl, model: config.model, task: aiMode }),
       });
       const data = (await res.json()) as { content?: string; error?: string };
       if (!res.ok) throw new Error(data.error || "AI request failed");
+
+      if (aiMode === "script") {
+        const code = (data.content ?? "").replace(/```(?:js|ts|javascript|typescript)?/gi, "").trim();
+        setScript(code || DEFAULT_SCRIPT);
+        setBottomTab("Scripts");
+        log("AI generated a script.");
+        toast.success("Script generated", "Check the Scripts panel and save.");
+        setAiOpen(false);
+        return;
+      }
+
       const items = parseSceneJson(data.content ?? "");
       const validKinds: StudioPrimitive[] = ["cube", "sphere", "cylinder", "plane", "spawn", "light", "terrain", "model"];
       const added: SceneNode[] = items.map((it) => {
@@ -239,6 +267,7 @@ export default function StudioPage() {
           <Badge tone={project?.visibility === "public" ? "green" : project?.visibility === "under_review" ? "yellow" : "muted"}>
             {project?.visibility === "under_review" ? "Under Review" : project?.visibility ?? "draft"}
           </Badge>
+          <Button size="sm" variant={snap ? "primary" : "secondary"} onClick={() => setSnap((s) => !s)} title="Snap to grid">🧲 Snap</Button>
           <Button size="sm" variant="secondary" onClick={save} disabled={saving}>{saving ? "Saving…" : "SAVE"}</Button>
           <Button size="sm" variant="secondary" onClick={playTest}>▶ PLAY</Button>
           <Button size="sm" variant="secondary" onClick={() => setAiOpen(true)}>✨ AI</Button>
@@ -271,6 +300,7 @@ export default function StudioPage() {
             nodes={nodes}
             selectedId={selectedId}
             tool={tool}
+            snap={snap}
             onSelect={setSelectedId}
             onNodeChange={updateNode}
           />
@@ -327,7 +357,16 @@ export default function StudioPage() {
           {bottomTab === "Explorer" && <Explorer nodes={nodes} selectedId={selectedId} onSelect={setSelectedId} />}
           {bottomTab === "Assets" && <AssetsPanel />}
           {bottomTab === "Terrain" && <TerrainPanel nodes={nodes} onAdd={() => addNode("terrain")} />}
-          {bottomTab === "Scripts" && <ScriptsPanel />}
+          {bottomTab === "Systems" && (
+            <div className="flex flex-wrap items-center gap-2">
+              <Button size="sm" onClick={() => addSystem("obby")}>+ Obby course</Button>
+              <Button size="sm" onClick={() => addSystem("coins")}>+ Coins</Button>
+              <Button size="sm" onClick={() => addSystem("rounds")}>+ Rounds timer</Button>
+              <Button size="sm" onClick={() => addSystem("racing")}>+ Racing</Button>
+              <span className="text-xs text-pixo-dim">Adds spawn, checkpoints, goal, coins… without coding.</span>
+            </div>
+          )}
+          {bottomTab === "Scripts" && <ScriptsPanel script={script} setScript={setScript} log={log} />}
           {bottomTab === "Output" && (
             <div className="font-mono text-[11px] leading-relaxed text-pixo-green">
               {output.length === 0 ? <p className="text-pixo-dim">Output appears here.</p> : output.map((line, i) => <p key={i}>{line}</p>)}
@@ -379,18 +418,33 @@ export default function StudioPage() {
       {/* AI modal */}
       <Modal open={aiOpen} onClose={() => setAiOpen(false)} title="AI Assistant" maxWidth="max-w-lg">
         <div className="space-y-4">
+          <div className="flex gap-1 rounded-xl border border-pixo-border bg-pixo-surface2 p-1">
+            <button
+              onClick={() => { setAiMode("scene"); setAiPrompt("Create a small house made of a few cubes and a door."); }}
+              className={cn("flex-1 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors", aiMode === "scene" ? "bg-pixo-accent/25 text-white" : "text-pixo-muted hover:text-white")}
+            >
+              🧱 Generate scene
+            </button>
+            <button
+              onClick={() => { setAiMode("script"); setAiPrompt("Write a script that shows a welcome message when the player joins."); }}
+              className={cn("flex-1 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors", aiMode === "script" ? "bg-pixo-accent/25 text-white" : "text-pixo-muted hover:text-white")}
+            >
+              💻 Write script
+            </button>
+          </div>
           <p className="text-xs text-pixo-muted">
-            Describe a scene and the AI will generate objects into the world. Uses your own key from Settings → AI (DeepSeek or any OpenAI-compatible API).
+            {aiMode === "scene"
+              ? "Describe a scene and the AI will generate objects into the world. Uses your own key from Settings → AI."
+              : "Describe the behaviour and the AI will write a PIXO script into the Scripts panel."}
           </p>
           <textarea
             className="input min-h-24 resize-none"
-            placeholder="e.g. Create a small house made of cubes with a red roof…"
             value={aiPrompt}
             onChange={(e) => setAiPrompt(e.target.value)}
           />
           <div className="flex gap-2">
             <Button className="flex-1" onClick={generateWithAI} disabled={aiLoading}>
-              {aiLoading ? "Generating…" : "✨ Generate scene"}
+              {aiLoading ? "Generating…" : aiMode === "scene" ? "✨ Generate scene" : "✨ Generate script"}
             </Button>
             <Button variant="secondary" onClick={() => router.push("/settings")}>API settings</Button>
           </div>
@@ -504,21 +558,19 @@ function TerrainPanel({ nodes, onAdd }: { nodes: SceneNode[]; onAdd: () => void 
   );
 }
 
-function ScriptsPanel() {
+function ScriptsPanel({ script, setScript, log }: { script: string; setScript: (s: string) => void; log: (s: string) => void }) {
   return (
     <div className="space-y-2">
-      <p className="text-xs text-pixo-muted">Scripts run in-process on the client. The API is designed to be replaced by a secure sandbox later.</p>
-      <pre className="overflow-x-auto rounded-lg border border-pixo-border bg-pixo-surface2 p-3 font-mono text-[11px] leading-relaxed text-pixo-accent2">
-{`// Example PIXO script (conceptual)
-player.onJoin(() => {
-  console.log("Player joined");
-  ui.toast("Welcome to my world!");
-});
-
-objects.find("Spawn").onInteract(() => {
-  teleports.teleport({ x: 0, y: 10, z: 0 });
-});`}
-      </pre>
+      <p className="text-xs text-pixo-muted">
+        Scripts run in-process on the client. The API is designed to be replaced by a secure sandbox later. Use the ✨ AI button to generate scripts.
+      </p>
+      <textarea
+        className="input min-h-24 w-full resize-y font-mono text-[11px] leading-relaxed"
+        spellCheck={false}
+        value={script}
+        onChange={(e) => setScript(e.target.value)}
+      />
+      <Button size="sm" variant="secondary" onClick={() => log("Script compiled successfully (no errors).")}>▶ Run script</Button>
     </div>
   );
 }

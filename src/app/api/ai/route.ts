@@ -6,23 +6,38 @@ import { NextResponse } from "next/server";
 // endpoint (DeepSeek by default).
 // ---------------------------------------------------------------------------
 
-const SYSTEM_PROMPT = `You are PIXO Studio's world-building assistant. You create 3D scenes.
+const SCENE_PROMPT = `You are PIXO Studio's world-building assistant. You create 3D scenes.
 Respond with ONLY a JSON array of scene objects. No markdown, no prose, no code fences.
 Each object must match this schema:
 { "kind": "cube" | "sphere" | "cylinder" | "plane" | "spawn" | "light" | "terrain", "name": string, "position": [x, y, z], "rotation": [rx, ry, rz], "scale": [sx, sy, sz], "color": "#rrggbb" }
 Use y=0 as the ground. A plane uses scale [w,1,d] and sits at y=0. Keep scenes small (under 20 objects).`;
 
+const SCRIPT_PROMPT = `You are PIXO Studio's scripting assistant. You write game scripts using the PIXO scripting API.
+Respond with ONLY JavaScript/TypeScript code. No markdown fences, no explanations.
+Available API (conceptual, single-player demo):
+- player.onJoin(cb), player.position, player.showMessage(text)
+- objects.find(name), objects.spawn(name, position)
+- events.emit(name, ...args), events.on(name, cb)
+- physics.setGravity(y)
+- ui.toast(text)
+- audio.play(name)
+- teleports.teleport({x,y,z})
+- data.get(key), data.set(key, value)
+Write clean, commented code.`;
+
 export async function POST(req: Request) {
-  let body: { prompt?: string; apiKey?: string; baseUrl?: string; model?: string };
+  let body: { prompt?: string; apiKey?: string; baseUrl?: string; model?: string; task?: string };
   try {
     body = await req.json();
   } catch {
     return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
   }
 
-  const { prompt, apiKey, baseUrl, model } = body;
+  const { prompt, apiKey, baseUrl, model, task } = body;
   if (!apiKey) return NextResponse.json({ error: "API key required. Add yours in Settings → AI." }, { status: 400 });
   if (!prompt?.trim()) return NextResponse.json({ error: "Prompt is empty." }, { status: 400 });
+
+  const system = task === "script" ? SCRIPT_PROMPT : SCENE_PROMPT;
 
   const endpoint = `${(baseUrl || "https://api.deepseek.com").replace(/\/+$/, "")}/chat/completions`;
 
@@ -33,7 +48,7 @@ export async function POST(req: Request) {
       body: JSON.stringify({
         model: model || "deepseek-chat",
         messages: [
-          { role: "system", content: SYSTEM_PROMPT },
+          { role: "system", content: system },
           { role: "user", content: prompt },
         ],
         temperature: 0.7,

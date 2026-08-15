@@ -57,9 +57,14 @@ export default function CreatePage() {
           <h1 className="mt-1 font-display text-3xl font-bold text-white">My Experiences</h1>
           <p className="mt-1 text-sm text-pixo-muted">Design, publish and monetize your worlds.</p>
         </div>
-        <Button size="lg" onClick={createExperience} disabled={creating}>
-          {creating ? "Creating…" : "+ CREATE EXPERIENCE"}
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Link href="/create/designer">
+            <Button variant="secondary" size="lg">🎨 Design clothing</Button>
+          </Link>
+          <Button size="lg" onClick={createExperience} disabled={creating}>
+            {creating ? "Creating…" : "+ CREATE EXPERIENCE"}
+          </Button>
+        </div>
       </div>
 
       {/* Stats */}

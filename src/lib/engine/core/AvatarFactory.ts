@@ -212,6 +212,10 @@ export function buildAvatarGroup(
     if ((o as THREE.Mesh).isMesh) {
       o.castShadow = true;
       o.receiveShadow = true;
+      if (o.userData.part === "face") {
+        o.castShadow = false;
+        o.receiveShadow = false;
+      }
     }
   });
 
@@ -220,46 +224,112 @@ export function buildAvatarGroup(
 
 function addFace(group: THREE.Group, faceId: string, headShape: string, headY: number, headR: number) {
   const blocky = headShape === "blocky";
-  // Position features just in front of the head surface so they are visible.
-  const z = blocky ? 0.32 : headR + 0.02;
-  const eyeY = headY + (blocky ? 0.03 : 0.05);
-  const eyeR = 0.055;
-  const white = new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.35 });
-  const dark = new THREE.MeshStandardMaterial({ color: "#1a1a24", roughness: 0.4 });
-  const mkEye = (x: number) => {
-    const g = new THREE.Group();
-    const sclera = new THREE.Mesh(new THREE.SphereGeometry(eyeR, 14, 12), white);
-    const pupil = new THREE.Mesh(new THREE.SphereGeometry(eyeR * 0.5, 10, 8), dark);
-    pupil.position.set(0, 0, eyeR * 0.6);
-    const glint = new THREE.Mesh(new THREE.SphereGeometry(eyeR * 0.22, 8, 6), new THREE.MeshStandardMaterial({ color: "#ffffff", emissive: "#ffffff", emissiveIntensity: 1 }));
-    glint.position.set(eyeR * 0.3, eyeR * 0.35, eyeR * 0.9);
-    g.add(sclera, pupil, glint);
-    g.position.set(x, eyeY, z);
-    g.castShadow = true;
-    return g;
+  const texture = makeFaceTexture(faceId);
+  const w = blocky ? 0.44 : headR * 1.12;
+  const h = w * 0.6;
+  const z = blocky ? 0.315 : headR + 0.012;
+  const mat = new THREE.MeshBasicMaterial({
+    map: texture,
+    transparent: true,
+    depthWrite: false,
+    toneMapped: false,
+  });
+  const face = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+  face.position.set(0, headY + (blocky ? 0.02 : 0.03), z);
+  face.renderOrder = 1;
+  face.userData.part = "face";
+  group.add(face);
+}
+
+// Draws a Roblox-style 2D face decal onto a transparent canvas texture.
+function makeFaceTexture(faceId: string): THREE.CanvasTexture {
+  if (typeof document === "undefined") {
+    return new THREE.Texture() as THREE.CanvasTexture;
+  }
+  const w = 256;
+  const h = 160;
+  const c = document.createElement("canvas");
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext("2d");
+  if (!ctx) return new THREE.CanvasTexture(c);
+  ctx.clearRect(0, 0, w, h);
+
+  const cx = w / 2;
+  const eyeY = h * 0.42;
+  const eyeDX = w * 0.16;
+  const eyeR = w * 0.052;
+
+  const drawEye = (x: number, wink = false) => {
+    if (wink) {
+      ctx.strokeStyle = "#1a1a24";
+      ctx.lineWidth = Math.max(2, w * 0.016);
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.arc(x, eyeY, eyeR, Math.PI * 0.15, Math.PI * 0.85);
+      ctx.stroke();
+      return;
+    }
+    // sclera
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    ctx.arc(x, eyeY, eyeR, 0, Math.PI * 2);
+    ctx.fill();
+    // outline
+    ctx.strokeStyle = "#1a1a24";
+    ctx.lineWidth = Math.max(2, w * 0.01);
+    ctx.beginPath();
+    ctx.arc(x, eyeY, eyeR, 0, Math.PI * 2);
+    ctx.stroke();
+    // pupil
+    ctx.fillStyle = "#1a1a24";
+    ctx.beginPath();
+    ctx.arc(x, eyeY, eyeR * 0.48, 0, Math.PI * 2);
+    ctx.fill();
+    // glint
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    ctx.arc(x - eyeR * 0.2, eyeY - eyeR * 0.24, eyeR * 0.18, 0, Math.PI * 2);
+    ctx.fill();
   };
-  group.add(mkEye(-0.14), mkEye(0.14));
-  if (faceId === "face_wink") {
-    // Squash the left eye into a wink.
-    group.children[group.children.length - 2].scale.y = 0.25;
+
+  drawEye(cx - eyeDX, faceId === "face_wink");
+  drawEye(cx + eyeDX, false);
+
+  // brows
+  ctx.strokeStyle = "#1a1a24";
+  ctx.lineWidth = Math.max(2, w * 0.018);
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(cx - eyeDX - eyeR * 0.7, eyeY - eyeR * 1.7);
+  ctx.lineTo(cx - eyeDX + eyeR * 0.7, eyeY - eyeR * 1.3);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(cx + eyeDX - eyeR * 0.7, eyeY - eyeR * 1.3);
+  ctx.lineTo(cx + eyeDX + eyeR * 0.7, eyeY - eyeR * 1.7);
+  ctx.stroke();
+
+  // mouth
+  const my = h * 0.72;
+  ctx.strokeStyle = "#a0505a";
+  ctx.lineWidth = Math.max(2, w * 0.02);
+  ctx.lineCap = "round";
+  if (faceId === "face_neutral") {
+    ctx.beginPath();
+    ctx.moveTo(cx - eyeR * 0.9, my);
+    ctx.lineTo(cx + eyeR * 0.9, my);
+    ctx.stroke();
+  } else {
+    ctx.beginPath();
+    ctx.arc(cx, my - eyeR * 0.5, eyeR * 0.95, Math.PI * 0.12, Math.PI * 0.88);
+    ctx.stroke();
   }
 
-  // Brows.
-  const browMat = new THREE.MeshStandardMaterial({ color: "#1a1a24" });
-  const browGeo = new THREE.BoxGeometry(0.14, 0.025, 0.025);
-  const browL = new THREE.Mesh(browGeo, browMat);
-  browL.position.set(-0.14, eyeY + 0.085, z + 0.015);
-  const browR = new THREE.Mesh(browGeo, browMat);
-  browR.position.set(0.14, eyeY + 0.085, z + 0.015);
-  group.add(browL, browR);
-
-  // Mouth.
-  const mouth = new THREE.Mesh(
-    new THREE.BoxGeometry(faceId === "face_neutral" ? 0.1 : 0.16, 0.04, 0.02),
-    new THREE.MeshStandardMaterial({ color: "#b0574f", roughness: 0.5 }),
-  );
-  mouth.position.set(0, headY - 0.13, z + 0.01);
-  group.add(mouth);
+  const texture = new THREE.CanvasTexture(c);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 4;
+  texture.needsUpdate = true;
+  return texture;
 }
 
 function addHair(group: THREE.Group, hair: ItemStyle, headShape: string, headY: number, headR: number) {

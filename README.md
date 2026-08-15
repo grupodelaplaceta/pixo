@@ -22,6 +22,17 @@ Open http://localhost:3000
 
 Demo account (auto-seeded): `Nova` / `pixo123`
 
+## Deploying to Vercel
+
+PIXO is a standard Next.js app, so Vercel auto-detects it:
+
+1. Push this repo to GitHub (done).
+2. In Vercel: **Add New → Project → import `grupodelaplaceta/pixo`**.
+3. Framework preset **Next.js** (auto-detected) — build `npm run build`, output `.next`.
+4. Deploy. No environment variables are required for the demo (data layer is local until Supabase is connected).
+
+> The 3D engine uses WebGL + Rapier (WASM), which work fine in Vercel's build/runtime.
+
 ## Phases
 
 1. ✅ Landing, auth, home, navigation, profiles, experiences, **Urbania** playable demo

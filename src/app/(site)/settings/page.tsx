@@ -8,6 +8,7 @@ import { toast } from "@/lib/store/toast";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 import { formatDate } from "@/lib/utils/format";
+import { getAIConfig, setAIConfig, DEFAULT_AI } from "@/lib/ai/config";
 
 export default function SettingsPage() {
   const { user, setUser, logout } = useSession();
@@ -16,6 +17,7 @@ export default function SettingsPage() {
   const [bio, setBio] = useState(user?.bio ?? "");
   const [email, setEmail] = useState(user?.email ?? "");
   const [saving, setSaving] = useState(false);
+  const [ai, setAi] = useState(() => getAIConfig());
 
   if (!user) {
     return (
@@ -73,6 +75,39 @@ export default function SettingsPage() {
             <p>Username: <span className="font-semibold text-white">@{user.username}</span></p>
             <p>Member since: <span className="font-semibold text-white">{formatDate(user.joinDate)}</span></p>
             <p className="flex items-center gap-2">Role: <Badge tone={user.isAdmin ? "accent" : "muted"}>{user.isAdmin ? "Admin" : "Player"}</Badge></p>
+          </div>
+        </div>
+
+        <div className="card p-6">
+          <h3 className="font-display text-sm font-bold text-white">AI Assistant</h3>
+          <p className="mt-1 text-xs text-pixo-muted">
+            Bring your own key (DeepSeek or any OpenAI-compatible API). The key is stored only in your browser and used to generate scenes in PIXO Studio.
+          </p>
+          <div className="mt-4 space-y-3">
+            <div>
+              <label className="mb-1.5 block text-xs font-semibold text-pixo-muted">API key</label>
+              <input
+                className="input"
+                type="password"
+                placeholder="sk-…"
+                value={ai.apiKey}
+                onChange={(e) => setAi((a) => ({ ...a, apiKey: e.target.value }))}
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="mb-1.5 block text-xs font-semibold text-pixo-muted">Base URL</label>
+                <input className="input" value={ai.baseUrl} onChange={(e) => setAi((a) => ({ ...a, baseUrl: e.target.value }))} />
+              </div>
+              <div>
+                <label className="mb-1.5 block text-xs font-semibold text-pixo-muted">Model</label>
+                <input className="input" value={ai.model} onChange={(e) => setAi((a) => ({ ...a, model: e.target.value }))} />
+              </div>
+            </div>
+            <div className="flex gap-2">
+              <Button size="sm" onClick={() => { setAIConfig(ai); toast.success("Saved", "AI configuration stored locally."); }}>Save AI config</Button>
+              <Button size="sm" variant="secondary" onClick={() => { setAi(DEFAULT_AI); setAIConfig(DEFAULT_AI); }}>Reset</Button>
+            </div>
           </div>
         </div>
 

@@ -1,0 +1,53 @@
+import { NextResponse } from "next/server";
+
+// ---------------------------------------------------------------------------
+// Server-side proxy for the AI assistant. The user's own API key is sent with
+// each request and never stored server-side. Supports any OpenAI-compatible
+// endpoint (DeepSeek by default).
+// ---------------------------------------------------------------------------
+
+const SYSTEM_PROMPT = `You are PIXO Studio's world-building assistant. You create 3D scenes.
+Respond with ONLY a JSON array of scene objects. No markdown, no prose, no code fences.
+Each object must match this schema:
+{ "kind": "cube" | "sphere" | "cylinder" | "plane" | "spawn" | "light" | "terrain", "name": string, "position": [x, y, z], "rotation": [rx, ry, rz], "scale": [sx, sy, sz], "color": "#rrggbb" }
+Use y=0 as the ground. A plane uses scale [w,1,d] and sits at y=0. Keep scenes small (under 20 objects).`;
+
+export async function POST(req: Request) {
+  let body: { prompt?: string; apiKey?: string; baseUrl?: string; model?: string };
+  try {
+    body = await req.json();
+  } catch {
+    return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+  }
+
+  const { prompt, apiKey, baseUrl, model } = body;
+  if (!apiKey) return NextResponse.json({ error: "API key required. Add yours in Settings → AI." }, { status: 400 });
+  if (!prompt?.trim()) return NextResponse.json({ error: "Prompt is empty." }, { status: 400 });
+
+  const endpoint = `${(baseUrl || "https://api.deepseek.com").replace(/\/+$/, "")}/chat/completions`;
+
+  try {
+    const res = await fetch(endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
+      body: JSON.stringify({
+        model: model || "deepseek-chat",
+        messages: [
+          { role: "system", content: SYSTEM_PROMPT },
+          { role: "user", content: prompt },
+        ],
+        temperature: 0.7,
+      }),
+    });
+    const data = (await res.json().catch(() => ({}))) as Record<string, unknown> & {
+      choices?: { message?: { content?: string } }[];
+      error?: { message?: string };
+    };
+    if (!res.ok) {
+      return NextResponse.json({ error: data?.error?.message || `AI request failed (${res.status})` }, { status: res.status });
+    }
+    return NextResponse.json({ content: data?.choices?.[0]?.message?.content ?? "" });
+  } catch (e) {
+    return NextResponse.json({ error: e instanceof Error ? e.message : "Network error" }, { status: 500 });
+  }
+}

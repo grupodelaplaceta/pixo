@@ -10,6 +10,7 @@ import { PixoEngine } from "../core/Engine";
 import { PlayerController } from "../core/PlayerController";
 import { Entity, type RigidBodyComponent, type InteractionComponent } from "../core/Entity";
 import { buildAvatarGroup, type StyleResolver } from "../core/AvatarFactory";
+import { AvatarAnimator } from "../core/AvatarAnimator";
 import { SoundFX } from "../core/audio";
 import type { AvatarConfig } from "@/types";
 
@@ -41,11 +42,7 @@ export class UrbaniaWorld {
   private time = 12; // hours, 0..24 (noon => brightest)
   private traffic: { meshes: THREE.Mesh[]; phase: number }[] = [];
   private avatar: THREE.Group;
-  private armL?: THREE.Object3D;
-  private armR?: THREE.Object3D;
-  private legL?: THREE.Object3D;
-  private legR?: THREE.Object3D;
-  private torso?: THREE.Object3D;
+  private animator?: AvatarAnimator;
   private coins: { mesh: THREE.Mesh; collected: boolean }[] = [];
   private npcs: { group: THREE.Group; dir: number; baseX: number; baseZ: number }[] = [];
   private coinCollected = 0;
@@ -53,8 +50,6 @@ export class UrbaniaWorld {
   private sfx = new SoundFX();
   private emoteUntil = 0;
   private emoteId = "i_wave_emote";
-  private jumpSoundAt = 0;
-  private footstepAt = 0;
 
   constructor(
     private engine: PixoEngine,
@@ -84,6 +79,8 @@ export class UrbaniaWorld {
       },
       styleResolver,
     );
+
+    this.animator = new AvatarAnimator(this.avatar, () => this.sfx.footstep());
   }
 
   build(): UrbaniaWorld {
@@ -100,28 +97,12 @@ export class UrbaniaWorld {
     this.avatar.scale.setScalar(0.62);
     this.player.entity.transform.add(this.avatar);
 
-    this.avatar.traverse((o) => {
-      const part = (o as THREE.Object3D).userData?.part as string | undefined;
-      if (part === "armL") this.armL = o as THREE.Object3D;
-      else if (part === "armR") this.armR = o as THREE.Object3D;
-      else if (part === "legL") this.legL = o as THREE.Object3D;
-      else if (part === "legR") this.legR = o as THREE.Object3D;
-      else if (part === "torso") this.torso = o as THREE.Object3D;
-    });
-
-    // Avatar animation (walk / run / jump / idle / emotes).
-    let bob = 0;
+    // Shared avatar animation service (walk / run / jump / idle / emote).
     this.engine.addHook({
       update: (dt) => {
         this.update(dt);
         const now = performance.now();
-        const running = this.player.keys.has("shift");
-        const moving = this.playerHasMotion();
-        const grounded = this.player.grounded;
-        const speed = running ? 16 : 10;
-        this.avatar.rotation.y = this.player.facingYaw;
 
-        // Jump sound (edge-triggered).
         if (this.player.justJumped) {
           this.player.justJumped = false;
           this.sfx.jump();
@@ -134,50 +115,14 @@ export class UrbaniaWorld {
           this.player.emotePressed = false;
         }
 
-        if (now < this.emoteUntil) {
-          // Emote pose (wave or dab).
-          if (this.armL) this.armL.rotation.x = 0.1;
-          if (this.armR) {
-            if (this.emoteId.includes("dab")) this.armR.rotation.x = -2.3;
-            else this.armR.rotation.x = -2.4 + Math.sin(now / 70) * 0.35;
-          }
-          if (this.legL) this.legL.rotation.x = 0;
-          if (this.legR) this.legR.rotation.x = 0;
-          if (this.torso) this.torso.rotation.x = 0.08;
-          this.avatar.position.y = -0.95;
-        } else if (moving && grounded) {
-          bob += dt * speed;
-          const swing = Math.sin(bob);
-          if (Math.abs(swing) < 0.06 && now - this.footstepAt > 220) {
-            this.footstepAt = now;
-            this.sfx.footstep();
-          }
-          if (this.armL) this.armL.rotation.x = swing * 0.55;
-          if (this.armR) this.armR.rotation.x = -swing * 0.55;
-          if (this.legL) this.legL.rotation.x = -swing * 0.45;
-          if (this.legR) this.legR.rotation.x = swing * 0.45;
-          if (this.torso) this.torso.rotation.x = running ? 0.2 : 0.1;
-          this.avatar.position.y = -0.95 + Math.abs(Math.sin(bob)) * 0.06;
-        } else if (!grounded) {
-          // Airborne pose: arms up, legs tucked.
-          if (this.armL) this.armL.rotation.x = -1.1;
-          if (this.armR) this.armR.rotation.x = -1.1;
-          if (this.legL) this.legL.rotation.x = 0.4;
-          if (this.legR) this.legR.rotation.x = -0.25;
-          if (this.torso) this.torso.rotation.x = 0.05;
-        } else {
-          // Idle breathing.
-          const breathe = Math.sin(now / 700) * 0.03;
-          if (this.armL) this.armL.rotation.x = 0.04 + breathe;
-          if (this.armR) this.armR.rotation.x = 0.04 - breathe;
-          if (this.legL) this.legL.rotation.x = 0;
-          if (this.legR) this.legR.rotation.x = 0;
-          if (this.torso) {
-            this.torso.rotation.x = 0;
-            this.torso.scale.y = 1 + breathe;
-          }
-          this.avatar.position.y = -0.95;
-        }
+        this.animator?.update(dt, {
+          facingYaw: this.player.facingYaw,
+          moving: this.playerHasMotion(),
+          grounded: this.player.grounded,
+          running: this.player.keys.has("shift"),
+          emoteUntil: this.emoteUntil,
+          emoteId: this.emoteId,
+        });
       },
     });
 

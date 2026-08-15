@@ -10,6 +10,7 @@ import { PixoEngine } from "../core/Engine";
 import { PlayerController } from "../core/PlayerController";
 import { SoundFX } from "../core/audio";
 import { buildAvatarGroup, type StyleResolver } from "../core/AvatarFactory";
+import { AvatarAnimator } from "../core/AvatarAnimator";
 import type { AvatarConfig } from "@/types";
 
 export interface ObbyHooks {
@@ -79,13 +80,10 @@ export class ObbyWorld {
   round = 0;
 
   private avatar: THREE.Group;
+  private animator?: AvatarAnimator;
   private goal: THREE.Mesh;
   private goalMat: THREE.MeshStandardMaterial;
   private startPad: THREE.Mesh;
-  private armL?: THREE.Object3D;
-  private armR?: THREE.Object3D;
-  private legL?: THREE.Object3D;
-  private legR?: THREE.Object3D;
   private gems: Gem[] = [];
   private enemies: Enemy[] = [];
   private bursts: Burst[] = [];
@@ -122,6 +120,8 @@ export class ObbyWorld {
       },
       styleResolver,
     );
+
+    this.animator = new AvatarAnimator(this.avatar);
 
     this.goalMat = new THREE.MeshStandardMaterial({ color: "#3ddc84", emissive: "#3ddc84", emissiveIntensity: 1, roughness: 0.4 });
     this.goal = new THREE.Mesh(new THREE.CylinderGeometry(1.7, 1.7, 0.3, 32), this.goalMat);
@@ -186,43 +186,18 @@ export class ObbyWorld {
     this.avatar.position.set(0, -0.95, 0);
     this.avatar.scale.setScalar(0.62);
     this.player.entity.transform.add(this.avatar);
-    this.avatar.traverse((o) => {
-      const part = (o as THREE.Object3D).userData?.part as string | undefined;
-      if (part === "armL") this.armL = o as THREE.Object3D;
-      else if (part === "armR") this.armR = o as THREE.Object3D;
-      else if (part === "legL") this.legL = o as THREE.Object3D;
-      else if (part === "legR") this.legR = o as THREE.Object3D;
-    });
 
-    let bob = 0;
     this.engine.addHook({
       update: (dt) => {
         this.update(dt);
-        const moving = this.player.hasMotion();
-        const grounded = this.player.grounded;
-        this.avatar.rotation.y = this.player.facingYaw;
-
-        if (moving && grounded) {
-          bob += dt * 10;
-          const swing = Math.sin(bob);
-          if (this.armL) this.armL.rotation.x = swing * 0.5;
-          if (this.armR) this.armR.rotation.x = -swing * 0.5;
-          if (this.legL) this.legL.rotation.x = -swing * 0.4;
-          if (this.legR) this.legR.rotation.x = swing * 0.4;
-          this.avatar.position.y = -0.95 + Math.abs(Math.sin(bob)) * 0.05;
-        } else if (!grounded) {
-          if (this.armL) this.armL.rotation.x = -1;
-          if (this.armR) this.armR.rotation.x = -1;
-          if (this.legL) this.legL.rotation.x = 0.35;
-          if (this.legR) this.legR.rotation.x = -0.2;
-        } else {
-          const b = Math.sin(performance.now() / 700) * 0.03;
-          if (this.armL) this.armL.rotation.x = 0.04 + b;
-          if (this.armR) this.armR.rotation.x = 0.04 - b;
-          if (this.legL) this.legL.rotation.x = 0;
-          if (this.legR) this.legR.rotation.x = 0;
-          this.avatar.position.y = -0.95;
-        }
+        this.animator?.update(dt, {
+          facingYaw: this.player.facingYaw,
+          moving: this.player.hasMotion(),
+          grounded: this.player.grounded,
+          running: this.player.keys.has("shift"),
+          emoteUntil: 0,
+          emoteId: "",
+        });
       },
     });
 

@@ -15,6 +15,7 @@ import { cn } from "@/lib/utils/cn";
 import { randomId } from "@/lib/utils/format";
 import type { StudioTool } from "@/components/studio/StudioCanvas";
 import { nodeKindLabel } from "@/components/studio/StudioCanvas";
+import { getAIConfig, parseSceneJson } from "@/lib/ai/config";
 
 const StudioCanvas = dynamic(() => import("@/components/studio/StudioCanvas").then((m) => m.StudioCanvas), { ssr: false, loading: () => <StudioLoading /> });
 
@@ -51,6 +52,10 @@ export default function StudioPage() {
   const [output, setOutput] = useState<string[]>([]);
   const [publishOpen, setPublishOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [aiOpen, setAiOpen] = useState(false);
+  const [aiPrompt, setAiPrompt] = useState("Create a small house made of a few cubes and a door.");
+  const [aiLoading, setAiLoading] = useState(false);
+  const keyHandlerRef = useRef<(e: KeyboardEvent) => void>(() => {});
   const [publishForm, setPublishForm] = useState({
     name: "",
     description: "",
@@ -145,6 +150,81 @@ export default function StudioPage() {
     toast.info("Test mode", "Player spawned in a simulated session.");
   }
 
+  async function generateWithAI() {
+    const config = getAIConfig();
+    if (!config.apiKey) {
+      toast.error("No API key", "Add your DeepSeek key in Settings → AI.");
+      setAiOpen(false);
+      router.push("/settings");
+      return;
+    }
+    setAiLoading(true);
+    try {
+      const res = await fetch("/api/ai", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt: aiPrompt, apiKey: config.apiKey, baseUrl: config.baseUrl, model: config.model }),
+      });
+      const data = (await res.json()) as { content?: string; error?: string };
+      if (!res.ok) throw new Error(data.error || "AI request failed");
+      const items = parseSceneJson(data.content ?? "");
+      const validKinds: StudioPrimitive[] = ["cube", "sphere", "cylinder", "plane", "spawn", "light", "terrain", "model"];
+      const added: SceneNode[] = items.map((it) => {
+        const obj = it as Record<string, unknown>;
+        const kind = (validKinds.includes(obj.kind as StudioPrimitive) ? obj.kind : "cube") as StudioPrimitive;
+        return {
+          id: randomId("n"),
+          name: String(obj.name ?? nodeKindLabel(kind)),
+          kind,
+          parentId: null,
+          position: (Array.isArray(obj.position) && obj.position.length === 3 ? (obj.position as number[]).map(Number) : [0, 1, 0]) as [number, number, number],
+          rotation: (Array.isArray(obj.rotation) && obj.rotation.length === 3 ? (obj.rotation as number[]).map(Number) : [0, 0, 0]) as [number, number, number],
+          scale: (Array.isArray(obj.scale) && obj.scale.length === 3 ? (obj.scale as number[]).map(Number) : [1, 1, 1]) as [number, number, number],
+          color: typeof obj.color === "string" && /^#[0-9a-f]{6}$/i.test(obj.color) ? obj.color : "#3a3a52",
+        };
+      });
+      setNodes((ns) => [...ns, ...added]);
+      log(`AI generated ${added.length} objects.`);
+      toast.success("AI scene added", `${added.length} objects generated.`);
+      setAiOpen(false);
+      setAiPrompt("");
+    } catch (err) {
+      toast.error("AI failed", err instanceof Error ? err.message : "Unknown error");
+    } finally {
+      setAiLoading(false);
+    }
+  }
+
+  // Keyboard shortcuts (Delete, Ctrl/Cmd+D, Ctrl/Cmd+S, Escape).
+  keyHandlerRef.current = (e: KeyboardEvent) => {
+    const t = e.target as HTMLElement;
+    if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
+    if (e.key === "Delete" || e.key === "Backspace") {
+      if (!selected) return;
+      e.preventDefault();
+      setNodes((ns) => ns.filter((n) => n.id !== selected.id));
+      setSelectedId(null);
+      log(`Deleted ${selected.name}.`);
+    } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "d") {
+      if (!selected) return;
+      e.preventDefault();
+      const copy: SceneNode = { ...selected, id: randomId("n"), name: `${selected.name} Copy`, position: [selected.position[0] + 1.5, selected.position[1], selected.position[2]] };
+      setNodes((ns) => [...ns, copy]);
+      setSelectedId(copy.id);
+    } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+      e.preventDefault();
+      void save();
+    } else if (e.key === "Escape") {
+      setSelectedId(null);
+    }
+  };
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => keyHandlerRef.current(e);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-pixo-bg text-white">
       {/* Top bar */}
@@ -161,6 +241,7 @@ export default function StudioPage() {
           </Badge>
           <Button size="sm" variant="secondary" onClick={save} disabled={saving}>{saving ? "Saving…" : "SAVE"}</Button>
           <Button size="sm" variant="secondary" onClick={playTest}>▶ PLAY</Button>
+          <Button size="sm" variant="secondary" onClick={() => setAiOpen(true)}>✨ AI</Button>
           <Button size="sm" onClick={() => setPublishOpen(true)}>PUBLISH</Button>
         </div>
       </div>
@@ -294,6 +375,27 @@ export default function StudioPage() {
           <Button className="w-full" onClick={publish}>Publish now</Button>
         </div>
       </Modal>
+
+      {/* AI modal */}
+      <Modal open={aiOpen} onClose={() => setAiOpen(false)} title="AI Assistant" maxWidth="max-w-lg">
+        <div className="space-y-4">
+          <p className="text-xs text-pixo-muted">
+            Describe a scene and the AI will generate objects into the world. Uses your own key from Settings → AI (DeepSeek or any OpenAI-compatible API).
+          </p>
+          <textarea
+            className="input min-h-24 resize-none"
+            placeholder="e.g. Create a small house made of cubes with a red roof…"
+            value={aiPrompt}
+            onChange={(e) => setAiPrompt(e.target.value)}
+          />
+          <div className="flex gap-2">
+            <Button className="flex-1" onClick={generateWithAI} disabled={aiLoading}>
+              {aiLoading ? "Generating…" : "✨ Generate scene"}
+            </Button>
+            <Button variant="secondary" onClick={() => router.push("/settings")}>API settings</Button>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 }
@@ -304,11 +406,12 @@ function ToolBtn({ icon, label, active, onClick }: { icon: string; label: string
       onClick={onClick}
       title={label}
       className={cn(
-        "grid h-10 w-full place-items-center rounded-lg text-lg transition-colors",
+        "flex h-12 w-full flex-col items-center justify-center gap-0.5 rounded-lg transition-colors",
         active ? "bg-pixo-accent/25 text-white" : "text-pixo-muted hover:bg-pixo-surface2 hover:text-white",
       )}
     >
-      {icon}
+      <span className="text-base leading-none">{icon}</span>
+      <span className="text-[9px] font-semibold leading-none">{label}</span>
     </button>
   );
 }

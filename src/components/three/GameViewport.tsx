@@ -37,6 +37,8 @@ export default function GameViewport({ world }: { world: string }) {
   });
   const [coins, setCoins] = useState({ collected: 0, total: 0 });
   const [round, setRound] = useState(0);
+  const [timer, setTimer] = useState(30);
+  const [message, setMessage] = useState<string | null>(null);
   const isUrbania = world === "urbania";
   const title = titles[world] ?? world.toUpperCase().replace(/-/g, " ");
 
@@ -55,8 +57,8 @@ export default function GameViewport({ world }: { world: string }) {
     (async () => {
       const avatarConfig = useAvatar.getState().config;
       engine = new PixoEngine(canvasRef.current!, {
-        background: isUrbania ? "#7ec8ff" : "#0f1020",
-        fog: isUrbania ? { color: "#7ec8ff", near: 60, far: 220 } : { color: "#0f1020", near: 50, far: 180 },
+        background: isUrbania ? "#7ec8ff" : "#8ecfff",
+        fog: isUrbania ? { color: "#7ec8ff", near: 60, far: 220 } : { color: "#a8dcff", near: 60, far: 200 },
         shadows: true,
       });
       await engine.init();
@@ -97,6 +99,8 @@ export default function GameViewport({ world }: { world: string }) {
           {
             onHud: (text) => setHud(text),
             onRound: (r) => setRound(r),
+            onTimer: (s) => setTimer(s),
+            onMessage: (m) => setMessage(m),
           },
           resolver,
           avatarConfig ?? undefined,
@@ -153,6 +157,8 @@ export default function GameViewport({ world }: { world: string }) {
             <>
               <span className="text-pixo-dim">·</span>
               <span className="text-pixo-green">Round {round}</span>
+              <span className="text-pixo-dim">·</span>
+              <span className={timer <= 5 ? "font-bold text-pixo-red" : "text-pixo-yellow"}>⏱ {timer}s</span>
             </>
           )}
         </div>
@@ -169,6 +175,13 @@ export default function GameViewport({ world }: { world: string }) {
       {hud && (
         <div className="absolute bottom-28 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-lg border border-pixo-accent/40 bg-black/70 px-4 py-2 text-sm font-semibold text-white backdrop-blur sm:bottom-24">
           {hud}
+        </div>
+      )}
+
+      {/* Round / event banner */}
+      {message && !isUrbania && (
+        <div className="absolute left-1/2 top-1/3 -translate-x-1/2 rounded-2xl border border-pixo-green/40 bg-black/70 px-6 py-4 text-center backdrop-blur">
+          <p className="font-display text-xl font-bold text-pixo-green">{message}</p>
         </div>
       )}
 

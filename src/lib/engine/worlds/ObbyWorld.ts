@@ -1,6 +1,7 @@
 // ---------------------------------------------------------------------------
-// ObbyWorld — a round-based obstacle-course minigame.
-// Reach the glowing goal to complete a round; the goal relocates each round.
+// ObbyWorld — a bright, round-based obstacle-course minigame.
+// Reach the glowing goal before the timer runs out. Each round the goal
+// relocates and the timer resets. Fall off or run out of time → respawn.
 // ---------------------------------------------------------------------------
 
 import * as THREE from "three";
@@ -13,7 +14,11 @@ import type { AvatarConfig } from "@/types";
 export interface ObbyHooks {
   onHud?: (text: string | null) => void;
   onRound?: (round: number) => void;
+  onTimer?: (secondsLeft: number) => void;
+  onMessage?: (text: string | null) => void;
 }
+
+const ROUND_SECONDS = 30;
 
 const goalSpots: [number, number, number][] = [
   [0, 2, -38],
@@ -22,17 +27,24 @@ const goalSpots: [number, number, number][] = [
   [0, 5, -6],
 ];
 
+const platformColors = ["#7c5cff", "#00d4ff", "#ff5ca8", "#3ddc84", "#ffc857", "#7c5cff", "#00d4ff", "#ff5ca8"];
+
 export class ObbyWorld {
   player!: PlayerController;
   round = 0;
 
   private avatar: THREE.Group;
   private goal: THREE.Mesh;
+  private goalMat: THREE.MeshStandardMaterial;
+  private startPad: THREE.Mesh;
   private armL?: THREE.Object3D;
   private armR?: THREE.Object3D;
   private legL?: THREE.Object3D;
   private legR?: THREE.Object3D;
   private respawnAt = 0;
+  private roundStart = 0;
+  private lastEmitted = -1;
+  private messageUntil = 0;
 
   constructor(
     private engine: PixoEngine,
@@ -58,26 +70,51 @@ export class ObbyWorld {
       styleResolver,
     );
 
-    this.goal = new THREE.Mesh(
-      new THREE.CylinderGeometry(1.6, 1.6, 0.3, 32),
-      new THREE.MeshStandardMaterial({ color: "#3ddc84", emissive: "#3ddc84", emissiveIntensity: 0.9, roughness: 0.4 }),
+    this.goalMat = new THREE.MeshStandardMaterial({ color: "#3ddc84", emissive: "#3ddc84", emissiveIntensity: 1, roughness: 0.4 });
+    this.goal = new THREE.Mesh(new THREE.CylinderGeometry(1.7, 1.7, 0.3, 32), this.goalMat);
+    this.startPad = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.4, 1.4, 0.2, 32),
+      new THREE.MeshStandardMaterial({ color: "#00d4ff", emissive: "#00d4ff", emissiveIntensity: 0.8, roughness: 0.4 }),
     );
   }
 
   build(): ObbyWorld {
     const e = this.engine;
-    e.spawnGround(160, "#15151f");
+    e.spawnGround(160, "#4a6b8a");
 
-    // Course platforms (fixed colliders).
+    // Bright lighting.
+    const sun = new THREE.DirectionalLight("#fff4e0", 2.6);
+    sun.position.set(30, 50, 20);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.camera.left = -80;
+    sun.shadow.camera.right = 80;
+    sun.shadow.camera.top = 80;
+    sun.shadow.camera.bottom = -80;
+    sun.shadow.camera.far = 200;
+    e.addObject(sun);
+    e.addObject(sun.target);
+    e.addObject(new THREE.AmbientLight("#cfe4ff", 0.9));
+    e.addObject(new THREE.HemisphereLight("#aaccff", "#33445a", 0.8));
+
+    // Coherent winding course of floating platforms.
     const platforms: [number, number, number, number][] = [
-      // x, y, z, size
       [0, 0.3, -8, 4], [2, 0.8, -14, 3], [-1, 1.3, -20, 3], [1, 1.8, -26, 3],
-      [0, 2.3, -32, 3], [10, 2.5, -14, 3], [14, 3, -18, 3], [-8, 2, -24, 3],
+      [0, 2.3, -32, 3], [-3, 2.8, -36, 3], [0, 3, -38, 3], [8, 2.5, -20, 3],
     ];
-    for (const [x, y, z, size] of platforms) {
-      e.spawnBox({ name: "Platform", position: [x, y, z], size: [size, 0.4, size], color: "#2b2b40", kind: "fixed", friction: 0.8 });
-    }
+    platforms.forEach(([x, y, z, size], i) => {
+      e.spawnBox({
+        name: "Platform",
+        position: [x, y, z],
+        size: [size, 0.4, size],
+        color: platformColors[i % platformColors.length],
+        kind: "fixed",
+        friction: 0.8,
+      });
+    });
 
+    this.startPad.position.set(0, 0.06, 6);
+    e.addObject(this.startPad);
     this.goal.position.set(...goalSpots[0]);
     e.addObject(this.goal);
 
@@ -128,27 +165,65 @@ export class ObbyWorld {
     });
 
     this.respawnAt = performance.now();
+    this.roundStart = performance.now();
+    this.hooks.onRound?.(0);
     return this;
+  }
+
+  private emitMessage(text: string | null, ms = 1600) {
+    this.messageUntil = performance.now() + ms;
+    this.hooks.onMessage?.(text);
+  }
+
+  private resetRound(playerToStart = true) {
+    this.roundStart = performance.now();
+    this.lastEmitted = -1;
+    if (playerToStart) this.player.teleport(0, 1.2, 6);
   }
 
   private update(dt: number) {
     this.player.update(dt);
-    this.goal.rotation.y += dt * 1.5;
-    this.goal.position.y += Math.sin(performance.now() / 400) * 0.001;
+    const now = performance.now();
 
-    const pos = this.player.position;
-    if (this.player.grounded && pos.distanceTo(this.goal.position) < 2.2) {
-      this.round += 1;
-      this.hooks.onRound?.(this.round);
-      // Move the goal to the next spot and respawn the player at the start.
-      const spot = goalSpots[this.round % goalSpots.length];
-      this.goal.position.set(...spot);
-      this.player.teleport(0, 1.2, 6);
+    // Clear transient messages.
+    if (this.messageUntil && now > this.messageUntil) {
+      this.messageUntil = 0;
+      this.hooks.onMessage?.(null);
     }
 
-    // Fall off the world → respawn.
-    if (pos.y < -12 && performance.now() - this.respawnAt > 800) {
-      this.respawnAt = performance.now();
+    // Pulsing goal.
+    this.goal.rotation.y += dt * 1.5;
+    this.goalMat.emissiveIntensity = 0.8 + Math.sin(now / 250) * 0.4;
+
+    // Round timer.
+    const secondsLeft = Math.max(0, ROUND_SECONDS - (now - this.roundStart) / 1000);
+    const whole = Math.ceil(secondsLeft);
+    if (whole !== this.lastEmitted) {
+      this.lastEmitted = whole;
+      this.hooks.onTimer?.(whole);
+    }
+
+    // Time's up.
+    if (secondsLeft <= 0) {
+      this.emitMessage("⏰ Time's up! Restarting round…");
+      this.resetRound(true);
+      return;
+    }
+
+    // Reached the goal → round complete.
+    const pos = this.player.position;
+    if (this.player.grounded && pos.distanceTo(this.goal.position) < 2.3) {
+      this.round += 1;
+      this.hooks.onRound?.(this.round);
+      this.emitMessage(`🎉 Round ${this.round} complete!`);
+      const spot = goalSpots[this.round % goalSpots.length];
+      this.goal.position.set(...spot);
+      this.resetRound(true);
+    }
+
+    // Fell off the world → respawn (timer keeps running).
+    if (pos.y < -12 && now - this.respawnAt > 800) {
+      this.respawnAt = now;
       this.player.teleport(0, 1.2, 6);
     }
   }
@@ -157,3 +232,4 @@ export class ObbyWorld {
     this.player?.dispose();
   }
 }
+

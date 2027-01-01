@@ -40,7 +40,7 @@ export function Footer() {
       </div>
       <div className="border-t border-pixo-border">
         <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-2 px-4 py-5 text-xs text-pixo-dim sm:flex-row sm:px-6">
-          <p>© 2026 PIXO. An original concept — not affiliated with Roblox Corporation.</p>
+          <p>© 2027 PIXO. An original concept — not affiliated with Roblox Corporation.</p>
           <p>Built with Next.js · Three.js · Rapier</p>
         </div>
       </div>
